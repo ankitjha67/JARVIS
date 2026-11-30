@@ -576,6 +576,7 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 
 **Changelog**
 
+- **1.3.3 — 2026-11-30** — **VoiceStudio local speech.** FR-V8 gains VoiceStudio (debpalash/VoiceStudio) as a fully local STT and TTS engine — 646 languages, no key, no dependency to add (the user installs VoiceStudio separately). OpenAI-compatible endpoints on `localhost:3900`, `VOICESTUDIO_URL` env var for overrides. Works in local-only privacy mode. 9 new tests; not yet tested against a running VoiceStudio instance.
 - **1.3.2 — 2026-11-24** — **NVIDIA speech-to-text.** FR-V8 gains NVIDIA Parakeet TDT 0.6B v2 over gRPC, using the existing NVIDIA key (new dependency `nvidia-riva-client`). Canary-Qwen 2.5B is not hosted by NVIDIA and cannot be reached with that key. 4 new tests; live call checked on synthesized speech, not yet on the microphone.
 - **1.3.1 — 2026-11-24** — **Running in the background (Windows).** Closing the window hides it instead of quitting, so the wake word and the summon hotkey keep working. Notification-area icon (microphone status, Open, wake word toggle, Quit); starting Jarvis again brings the running copy forward; optional start at sign-in (`--background`). Settings `background.keep_running` (on) and `background.start_at_login` (off). macOS unchanged. 6 new tests; icon menu and sign-in start not yet tried by hand.
 - **1.3.0 — 2026-11-24** — **macOS support (beta, Apple Silicon).**

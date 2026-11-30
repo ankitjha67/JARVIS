@@ -87,6 +87,7 @@ Rename the assistant to anything you want from Settings or during onboarding. Th
 - Text-to-speech for spoken replies (toggle on/off)
 - Wake word detection ("Jarvis")
 - Built-in STT fallback via faster-whisper
+- VoiceStudio integration: fully local STT and TTS in 646 languages (install [VoiceStudio](https://github.com/debpalash/VoiceStudio) separately)
 - Voice training and voiceprint recognition
 
 **Media and Entertainment**

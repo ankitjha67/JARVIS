@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import threading
 import wave
@@ -32,13 +33,14 @@ log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
 TIMEOUT_S = 20.0
+VOICESTUDIO_URL = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900")
 
 
 @dataclass(frozen=True)
 class Engine:
     id: str
     label: str
-    kind: str  # local | openai | deepgram | elevenlabs | riva | unavailable
+    kind: str  # local | openai | deepgram | elevenlabs | riva | voicestudio | unavailable
     model: str = ""
     voice: str = ""
     note: str = ""
@@ -61,6 +63,8 @@ STT_ENGINES: tuple[Engine, ...] = (
            note="FREE: 5 hours/month. Key: azure_speech"),
     Engine("nvidia", "NVIDIA · Parakeet TDT 0.6B v2", "riva", "parakeet-tdt-0.6b-v2",
            note="Uses your NVIDIA key. English, with punctuation; about half a second per request."),
+    Engine("voicestudio", "VoiceStudio · OmniVoice (local, 646 languages)", "voicestudio", "",
+           note="FREE: fully local, multilingual. No key needed. Install VoiceStudio separately."),
 )
 # NVIDIA hosts speech models behind gRPC (Riva), each addressed by a function id rather than a model name.
 # Another hosted NVIDIA speech model can be used by putting its function id in the engine's model field.
@@ -80,10 +84,12 @@ TTS_ENGINES: tuple[Engine, ...] = (
     Engine("elevenlabs", "ElevenLabs · Flash v2.5", "elevenlabs", "eleven_flash_v2_5", "JBFqnCBsd6RMkjVDRZzb",
            note="Key: elevenlabs"),
     Engine("nvidia", "NVIDIA Magpie TTS (gRPC only, not HTTP)", "unavailable"),
+    Engine("voicestudio", "VoiceStudio · OmniVoice TTS (local, voice cloning)", "voicestudio", "",
+           note="FREE: fully local. No key needed. Install VoiceStudio separately."),
 )
 
-STT_FALLBACK_ORDER = ["groq", "nvidia", "deepgram", "openai", "assemblyai", "google_cloud", "azure", "elevenlabs", "local"]
-TTS_FALLBACK_ORDER = ["edge_tts", "piper", "groq", "openai", "deepgram", "elevenlabs", "system"]
+STT_FALLBACK_ORDER = ["groq", "nvidia", "voicestudio", "deepgram", "openai", "assemblyai", "google_cloud", "azure", "elevenlabs", "local"]
+TTS_FALLBACK_ORDER = ["edge_tts", "piper", "voicestudio", "groq", "openai", "deepgram", "elevenlabs", "system"]
 
 
 def _engine(engines: tuple[Engine, ...], engine_id: str, settings: dict[str, Any]) -> tuple[Engine, str] | None:
@@ -104,7 +110,7 @@ def catalogue(settings: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
 
     def rows(engines: tuple[Engine, ...]) -> list[dict[str, Any]]:
         out = [{"id": e.id, "label": e.label, "note": e.note, "model": e.model, "voice": e.voice,
-                "ready": e.kind == "local" or (e.kind != "unavailable" and cloud_ok and secrets.has_key(e.id)),
+                "ready": e.kind in ("local", "voicestudio") or (e.kind != "unavailable" and cloud_ok and secrets.has_key(e.id)),
                 "selectable": e.kind != "unavailable"} for e in engines]
         known = {e.id for e in engines}
         for spec in all_specs(settings):
@@ -173,17 +179,53 @@ def _transcribe_riva(pcm: Any, key: str, model: str) -> str:
     return " ".join(r.alternatives[0].transcript.strip() for r in response.results if r.alternatives).strip()
 
 
+def _transcribe_voicestudio(pcm: Any, model: str = "", client: Any = None) -> str:
+    """Local VoiceStudio transcription — OpenAI-compatible endpoint, no auth on loopback."""
+    wav = to_wav(pcm)
+    url = VOICESTUDIO_URL.rstrip("/") + "/v1/audio/transcriptions"
+    http = client or httpx.Client(timeout=TIMEOUT_S)
+    try:
+        data: dict[str, Any] = {"response_format": "json"}
+        if model:
+            data["model"] = model
+        r = _check(http.post(url, files={"file": ("request.wav", wav, "audio/wav")}, data=data),
+                   "VoiceStudio transcription")
+        return str(r.json().get("text", "")).strip()
+    finally:
+        if client is None:
+            http.close()
+
+
+def _synthesize_voicestudio(text: str, model: str = "", voice: str = "", client: Any = None) -> bytes:
+    """Local VoiceStudio speech synthesis — OpenAI-compatible endpoint, no auth on loopback."""
+    url = VOICESTUDIO_URL.rstrip("/") + "/v1/audio/speech"
+    body: dict[str, Any] = {"input": text, "response_format": "wav"}
+    if model:
+        body["model"] = model
+    if voice:
+        body["voice"] = voice
+    http = client or httpx.Client(timeout=TIMEOUT_S)
+    try:
+        r = _check(http.post(url, json=body), "VoiceStudio speech")
+        return bytes(r.content)
+    finally:
+        if client is None:
+            http.close()
+
+
 def _transcribe_one(pcm: Any, engine_id: str, settings: dict[str, Any], model: str = "",
                     client: Any = None) -> str:
     """Send one utterance to a single engine. Raises on any failure."""
     found = _engine(STT_ENGINES, engine_id, settings)
     if found is None or found[0].kind in ("local", "unavailable"):
         raise RuntimeError(f"{engine_id} is not a cloud speech-to-text engine")
+    engine, base = found
+    model = model or engine.model
+    if engine.kind == "voicestudio":
+        return _transcribe_voicestudio(pcm, model, client)
     if settings.get("privacy_mode") == "local":
         raise RuntimeError("privacy mode is local-only")
-    engine, base = found
     key = secrets.get_key(engine.id)
-    model = model or engine.model
     if engine.kind == "riva":
         return _transcribe_riva(pcm, key or "", model)
     wav = to_wav(pcm)
@@ -250,7 +292,7 @@ def transcribe(pcm: Any, engine_id: str, settings: dict[str, Any], model: str = 
     """Transcribe with automatic fallback through the chain."""
     if settings.get("privacy_mode") == "local":
         found = _engine(STT_ENGINES, engine_id, settings)
-        if found and found[0].kind not in ("local",):
+        if found and found[0].kind not in ("local", "voicestudio"):
             raise RuntimeError("privacy mode is local-only")
     errors = []
     engines_to_try = [engine_id] + [e for e in STT_FALLBACK_ORDER if e != engine_id]
@@ -263,11 +305,11 @@ def transcribe(pcm: Any, engine_id: str, settings: dict[str, Any], model: str = 
             if is_primary:
                 raise RuntimeError(f"{eid} is not a cloud speech-to-text engine")
             continue
-        if found[0].kind != "local" and settings.get("privacy_mode") == "local":
+        if found[0].kind not in ("local", "voicestudio") and settings.get("privacy_mode") == "local":
             continue
         if not is_primary:
             key = secrets.get_key(eid)
-            if found[0].kind not in ("local", "edge_tts", "piper") and not key and eid not in ("groq",):
+            if found[0].kind not in ("local", "edge_tts", "piper", "voicestudio") and not key and eid not in ("groq",):
                 continue
         try:
             result = _transcribe_one(pcm, eid, settings, model if is_primary else "", client)
@@ -349,6 +391,8 @@ def _synthesize_one(text: str, engine_id: str, settings: dict[str, Any], model: 
         return _synthesize_edge_tts(text, voice or engine.voice)
     if engine.kind == "piper":
         return _synthesize_piper(text, model or engine.model)
+    if engine.kind == "voicestudio":
+        return _synthesize_voicestudio(text, model, voice, client)
     if engine.kind == "local":
         raise RuntimeError("use the system fallback for local voice")
 
@@ -395,7 +439,7 @@ def synthesize(text: str, engine_id: str, settings: dict[str, Any], model: str =
         found = _engine(TTS_ENGINES, eid, settings)
         if found is None or found[0].kind in ("unavailable",):
             continue
-        if found[0].kind not in ("local", "edge_tts", "piper") and settings.get("privacy_mode") == "local":
+        if found[0].kind not in ("local", "edge_tts", "piper", "voicestudio") and settings.get("privacy_mode") == "local":
             continue
         try:
             result = _synthesize_one(text, eid, settings, model if eid == engine_id else "",
