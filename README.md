@@ -87,6 +87,7 @@ Rename the assistant to anything you want from Settings or during onboarding. Th
 - Text-to-speech for spoken replies (toggle on/off)
 - Wake word detection ("Jarvis")
 - Built-in STT fallback via faster-whisper
+- NVIDIA Parakeet speech-to-text over gRPC (uses your saved NVIDIA key)
 - VoiceStudio integration: fully local STT and TTS in 646 languages (install [VoiceStudio](https://github.com/debpalash/VoiceStudio) separately)
 - Voice training and voiceprint recognition
 
@@ -298,43 +299,60 @@ JARVIS
 
 ## Quick Start
 
-### Prerequisites
-- Windows 10/11, or macOS 13+ on Apple Silicon (beta — see [docs/MACOS.md](docs/MACOS.md))
-- Python 3.12+ (via [uv](https://docs.astral.sh/uv/))
-- Node.js 18+ (for HUD development)
-- At least one LLM provider (LM Studio for local, or a cloud API key)
+### 1. Install Prerequisites
 
-### Installation
+| Requirement | How to get it |
+|-------------|---------------|
+| Windows 10/11 or macOS 13+ (Apple Silicon, beta) | — |
+| Python 3.12+ | Install **uv** (the Python manager): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` on Windows, or `curl -LsSf https://astral.sh/uv/install.sh \| sh` on macOS/Linux. uv handles Python for you. |
+| Node.js 18+ | [nodejs.org](https://nodejs.org/) — download the LTS installer |
+| An LLM provider | **Local (free):** install [LM Studio](https://lmstudio.ai/) or [Ollama](https://ollama.com/) and load a model. **Cloud:** grab an API key from OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, or NVIDIA NIM. |
 
+### 2. Clone, Build, Run
+
+**Windows (PowerShell)**
 ```powershell
-# Clone the repository
 git clone https://github.com/ankitjha67/JARVIS.git
 cd JARVIS
-
-# Set up Python environment (all caches stay on E: drive)
 uv sync
-
-# Build the HUD
 npm --prefix ui install
 npm --prefix ui run build
-
-# Run JARVIS
 uv run jarvis
 ```
 
-On first launch, the onboarding wizard walks you through naming your assistant, choosing a privacy mode, connecting an LLM provider, and picking a theme. You can change all of these later in Settings.
-
-On macOS, one script does the same and prints a self-check:
-
+**macOS (Terminal)**
 ```zsh
 git clone https://github.com/ankitjha67/JARVIS.git && cd JARVIS
 ./setup-macos.sh
 uv run jarvis
 ```
 
-### Self-check
+A window opens with the **onboarding wizard**: name your assistant, choose a privacy mode, connect an LLM, and pick a theme — about 30 seconds. You can change all of these later in Settings.
 
-`uv run jarvis --doctor` checks every platform feature on your machine (key store, shell, clipboard, windows, audio, screen capture, hotkeys…) and prints a pass / warn / fail report. Include it when you report a problem.
+### 3. Using JARVIS
+
+- **Type** a message in the command bar and press Enter.
+- **Voice**: say "Hey Jarvis" (or your custom wake word), or press **Ctrl+Alt+J** to focus the command bar.
+- **Background mode (Windows)**: closing the window keeps JARVIS running in the notification area. The wake word and hotkey still bring it back. Right-click the tray icon to quit.
+- **Kill switch**: **Ctrl+Alt+Backspace** cancels every running action and denies all pending approvals.
+
+### Self-Check
+
+```powershell
+uv run jarvis --doctor
+```
+
+Checks every platform feature (key store, shell, clipboard, windows, audio, screen capture, hotkeys…) and prints a pass / warn / fail report. Include this when you report a problem.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `uv: command not found` | Install uv first (see step 1). |
+| `npm: command not found` | Install Node.js first (see step 1). |
+| "All providers failed" | Open Settings → ensure your LLM is running and the model is loaded. Run `uv run jarvis --doctor` for details. |
+| LM Studio connected but chat fails | Upgrade LM Studio to the latest version. If the problem persists, pin your model name in Jarvis Settings. |
+| Window closed and JARVIS is gone | On Windows it minimizes to the tray — look for the icon near the clock. |
 
 ### Hotkeys
 
@@ -393,7 +411,7 @@ cd android
 | Desktop Shell | pywebview with WebView2 (Windows) or WKWebView (macOS) |
 | Android | Kotlin, Jetpack Compose, OkHttp WebSocket |
 | Browser Automation | Playwright (Edge/Chrome) |
-| Speech | Wispr Flow, faster-whisper, pyttsx3 |
+| Speech | Wispr Flow, faster-whisper, NVIDIA Parakeet (gRPC), VoiceStudio, pyttsx3, Edge TTS |
 | Package Manager | uv (Python), npm (Node) |
 | Secrets | Windows Credential Manager / macOS Keychain via keyring |
 | Platform layer | `jarvis.host`: Win32 on Windows; osascript, Quartz and built-in tools on macOS |

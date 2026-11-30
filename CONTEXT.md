@@ -464,10 +464,20 @@ Maintained in section 9.
 - This PC is now set to `voice.stt_engine = "nvidia"` and the Wispr Flow shortcut (`voice.wake_keys`) is cleared, at the user's request. The wake word itself is still detected on this computer; only the request spoken after it goes to NVIDIA.
 - Checks: 232 pytest pass (4 new in `tests/test_nvidia_speech.py`, no network). **Not verified:** a real spoken request through the microphone with the new engine.
 
-### 2026-11-30 — VoiceStudio local speech engine
+### 2026-11-30 — VoiceStudio local speech engine, LM Studio fix, README overhaul
 
+**VoiceStudio integration**
 - Integrated [VoiceStudio](https://github.com/debpalash/VoiceStudio) (by debpalash) as a local STT and TTS engine. VoiceStudio is an open-source, fully local alternative to ElevenLabs that supports 646 languages with no key required. It runs on port 3900 and exposes OpenAI-compatible endpoints.
 - `speech.py`: new `voicestudio` engine kind. STT hits `POST /v1/audio/transcriptions`, TTS hits `POST /v1/audio/speech`, both on `VOICESTUDIO_URL` (default `http://127.0.0.1:3900`, overridable via env var). No auth header on loopback. Works in local-only privacy mode since nothing leaves the machine. The engine is `ready` without a key (like `local` and `edge_tts`). Falls back through the standard chain if VoiceStudio is not running.
 - VoiceStudio is third in the STT fallback chain (after Groq and NVIDIA) and third in TTS (after Edge TTS and Piper). It needs no dependency in `pyproject.toml` — the user installs VoiceStudio separately (desktop app, Docker, or from source).
-- Checks: 241 pytest pass (9 new in `tests/test_voicestudio_speech.py`, no network). **Not verified:** a real request through VoiceStudio (requires the app to be installed and running).
+
+**LM Studio compatibility fix (Issue #1)**
+- Root cause: `stream_options` sent to LM Studio caused some versions to reject the request, and the error message lost all detail (showed only "API error" instead of the reason). Additionally, `loaded_models()` filtered too strictly on a `state == "loaded"` field that newer LM Studio versions may not set.
+- `openai_compat.py`: removed `lmstudio` from `_USAGE_IN_STREAM` so `stream_options` is not sent to local LM Studio. Improved `_translate()` catch-all to include the actual exception message instead of just the class name. Made `loaded_models()` accept `state` values of `loaded`, `ready`, or missing, so newer LM Studio versions are handled.
+- `router.py`: when `loaded_models()` returns empty for LM Studio and only one model is listed via `/v1/models`, fall back to that single model instead of reporting "no_model".
+
+**README overhaul (Issue #2)**
+- Rewrote Quick Start with numbered steps, a prerequisites table, platform-specific commands, a "Using JARVIS" section, and a troubleshooting table. Added NVIDIA Parakeet and VoiceStudio to the Tech Stack table.
+
+**Files touched:** `src/jarvis/providers/openai_compat.py`, `src/jarvis/providers/router.py`, `README.md`, `CONTEXT.md`, `PRD.md`.
 

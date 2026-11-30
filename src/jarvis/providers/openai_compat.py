@@ -17,7 +17,7 @@ _NON_CHAT_HINTS = ("embed", "rerank", "whisper", "tts", "dall-e", "image", "mode
 
 
 # Endpoints known to accept stream_options; others are left alone rather than risk a rejected request.
-_USAGE_IN_STREAM = frozenset({"openai", "nvidia", "openrouter", "groq", "lmstudio"})
+_USAGE_IN_STREAM = frozenset({"openai", "nvidia", "openrouter", "groq"})
 
 
 def _to_wire(system: str, messages: list[Message]) -> list[dict[str, Any]]:
@@ -58,7 +58,9 @@ def _translate(exc: Exception, label: str) -> ProviderError:
             return ProviderError(f"{label} server error ({exc.status_code}).", retryable=True, kind="server")
         detail = str(getattr(exc, "message", "") or exc)[:300]
         return ProviderError(f"{label} rejected the request: {detail}", retryable=False, kind="bad_request")
-    return ProviderError(f"{label} failed: {type(exc).__name__}", retryable=True, kind="error")
+    detail = str(exc)[:200]
+    return ProviderError(f"{label} error: {detail}" if detail else f"{label} failed ({type(exc).__name__}).",
+                         retryable=True, kind="error")
 
 
 class OpenAICompatProvider:
@@ -89,10 +91,13 @@ class OpenAICompatProvider:
         url = self.spec.base_url.replace("/v1", "/api/v0/models")
         try:
             async with httpx.AsyncClient(timeout=3.0) as http:
-                data = (await http.get(url)).json().get("data", [])
-        except (httpx.HTTPError, ValueError):
+                resp = await http.get(url)
+                data = resp.json().get("data", [])
+        except (httpx.HTTPError, ValueError, KeyError):
             return []
-        return [m["id"] for m in data if m.get("state") == "loaded" and m.get("type") in ("llm", "vlm")]
+        loaded = [m["id"] for m in data if isinstance(m, dict) and m.get("type") in ("llm", "vlm")
+                  and m.get("state") in ("loaded", "ready", None)]
+        return loaded or [m["id"] for m in data if isinstance(m, dict) and m.get("type") in ("llm", "vlm")]
 
     async def stream(
         self, model: str, system: str, messages: list[Message], tools: list[ToolSchema]
