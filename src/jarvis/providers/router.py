@@ -153,10 +153,9 @@ class Router:
         if pinned:
             st.model = st.fast_model = pinned  # an explicit choice in Settings always wins
         elif spec.local:
-            # Never test local models automatically: probing would load multi-GB models into memory.
             if spec.id == "lmstudio" and isinstance(client, OpenAICompatProvider):
                 loaded = await client.loaded_models()
-                st.model = loaded[0] if loaded else None
+                st.model = loaded[0] if loaded else (st.models[0] if len(st.models) == 1 else None)
             elif len(st.models) == 1:
                 st.model = st.models[0]
             st.fast_model = st.model
