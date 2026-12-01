@@ -125,6 +125,15 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-01 — Community skill catalogue (awesome-agent-skills + awesome-openclaw-skills)
+
+**Done**
+- **`community_catalogue_tools.py`** (3 tools): `community_skills` (search/browse), `community_install` (install MCP server or agent skill from catalogue), `skill_install_github` (clone a GitHub repo and install its SKILL.md as a local skill).
+- Curated catalogue of 40+ hand-picked entries from VoltAgent/awesome-agent-skills (1 000+ official + community skills for Claude Code, Codex, Gemini CLI, Cursor) and VoltAgent/awesome-openclaw-skills (5 300+ curated OpenClaw skills). Categories: Web & Data, Browser & Automation, Coding & Dev, Search & Research, DevOps & Cloud, Commerce, Communication, Calendar, Smart Home, Design, Notes & PKM, Speech & Audio, AI & LLMs, Productivity, Testing, Git & GitHub.
+- MCP-type skills install via existing `McpManager.sync()` infrastructure; skill-type entries create a local `data/skills/` folder; GitHub installer does a shallow clone and copies SKILL.md + templates.
+
+**Files touched:** `tools/community_catalogue_tools.py` (new), `tools/__init__.py`, `PRD.md`, `CONTEXT.md`.
+
 ### 2026-11-24 — macOS support (beta): platform layer, doctor, CI on a real Mac
 
 **Done**
