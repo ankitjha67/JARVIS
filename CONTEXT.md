@@ -125,6 +125,18 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-01 — Business skill pack (WhatsApp, invoices, runbooks, knowledge base)
+
+**Done**
+- Cross-referenced against our existing 234 tools, identified 4 missing skill areas.
+- **`whatsapp_tools.py`** (6 tools): `whatsapp_send`, `whatsapp_send_document`, `whatsapp_autoreply_set` (schedule + VIP whitelist), `whatsapp_autoreply_rule` (keyword-matched context-aware replies), `whatsapp_autoreply_status`, `whatsapp_status`. Uses WhatsApp Cloud API (Meta Business Platform).
+- **`invoice_tools.py`** (4 tools): `invoice_create` (line items, tax, currency, HTML export), `invoice_list`, `invoice_get`, `invoice_update_status` (draft → sent → paid). Generates both JSON and styled HTML invoices.
+- **`runbook_tools.py`** (5 tools): `runbook_create` (named playbooks with ordered tool-call steps), `runbook_list`, `runbook_get`, `runbook_run` (executes steps sequentially, collects results, supports dry-run and abort-on-failure), `runbook_delete`.
+- **`knowledge_tools.py`** (6 tools): `kb_add` (Markdown entries with tags and inter-entry links), `kb_search` (full-text + tag search with scoring), `kb_read`, `kb_list`, `kb_graph` (knowledge-graph view with forward links and backlinks), `kb_delete`.
+- Total registered tools: 255.
+
+**Files touched:** `tools/whatsapp_tools.py` (new), `tools/invoice_tools.py` (new), `tools/runbook_tools.py` (new), `tools/knowledge_tools.py` (new), `tools/__init__.py`, `PRD.md`, `CONTEXT.md`.
+
 ### 2026-12-01 — Community skill catalogue (awesome-agent-skills + awesome-openclaw-skills)
 
 **Done**
