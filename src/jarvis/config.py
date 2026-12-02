@@ -78,7 +78,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "assistant_name": "J.A.R.V.I.S",
     "privacy_mode": "hybrid",
     "routing": {
-        "mode": "auto",  # auto | manual
+        # auto: first ready provider in `order` · manual: one provider · best: the best model for each kind of
+        # request across every ready provider
+        "mode": "auto",
+        "focus": "balanced",  # balanced | fastest | smartest | latest: what "best" leans towards
+        "pins": {},  # use case (or "*" for all) -> {"provider", "model"}: a model the user asked for by name
         "order": ["anthropic", "openai", "gemini", "nvidia", "openrouter", "groq", "lmstudio", "ollama"],
         "manual_provider": None,
     },

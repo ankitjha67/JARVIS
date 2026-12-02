@@ -54,7 +54,7 @@ from .mcp_client import McpManager
 from .orchestrator import Orchestrator
 from .policy import normalise_web_url
 from .protocol import msg
-from .providers import Router
+from .providers import Router, selector
 from .providers.base import Completion
 from .store import Store, now_iso
 from . import channels, desk, health, location, maps
@@ -96,10 +96,19 @@ def validate_settings_patch(patch: dict[str, Any]) -> dict[str, Any]:
             if value not in ("local", "hybrid", "cloud"):
                 raise ValueError("privacy_mode must be local, hybrid or cloud")
         elif key == "routing":
-            if not isinstance(value, dict) or not set(value) <= {"mode", "order", "manual_provider"}:
+            if not isinstance(value, dict) or not set(value) <= {"mode", "order", "manual_provider", "focus", "pins"}:
                 raise ValueError("invalid routing settings")
-            if "mode" in value and value["mode"] not in ("auto", "manual"):
-                raise ValueError("routing.mode must be auto or manual")
+            if "mode" in value and value["mode"] not in ("auto", "manual", "best"):
+                raise ValueError("routing.mode must be auto, manual or best")
+            if "focus" in value and value["focus"] not in selector.FOCUSES:
+                raise ValueError("routing.focus must be balanced, fastest, smartest or latest")
+            if "pins" in value:
+                pins = value["pins"]
+                if not isinstance(pins, dict) or len(pins) > 8 or not all(
+                        k in (*selector.USE_CASES, "*") and isinstance(v, dict) and set(v) == {"provider", "model"}
+                        and isinstance(v["provider"], str) and NAME_RE.match(v["provider"])
+                        and isinstance(v["model"], str) and 0 < len(v["model"]) <= 200 for k, v in pins.items()):
+                    raise ValueError("routing.pins must map a use case to a provider and model")
             if "order" in value and not (isinstance(value["order"], list)
                                          and all(isinstance(p, str) and NAME_RE.match(p) for p in value["order"])):
                 raise ValueError("routing.order contains an unknown provider")
@@ -1101,6 +1110,11 @@ class Hub:
                             "error", message=f"Could not change the sign-in entry: {exc}", code="settings")))
                         return
                 settings = await asyncio.to_thread(self.store.update_settings, patch)
+                if "pins" in (patch.get("routing") or {}):
+                    # Settings merge, so an emptied or shortened list of named models has to be written whole.
+                    await asyncio.to_thread(self.store.replace_setting, "routing",
+                                            {**settings["routing"], "pins": patch["routing"]["pins"]})
+                    settings = await asyncio.to_thread(self.store.get_settings)
                 await self.broadcast(msg("settings", settings=settings))
                 if {"privacy_mode", "routing", "models"} & patch.keys():
                     await self.refresh_providers()

@@ -20,7 +20,7 @@ from . import host, secrets, tools
 from .config import APPROVAL_TIMEOUT_S, HISTORY_WINDOW, TOOL_TIMEOUT_S
 from .policy import Tier, canonical, decide, is_sensitive_path
 from .protocol import msg
-from .providers import Completion, ProviderError, Router, TextDelta, ToolCall
+from .providers import Completion, ProviderError, Router, TextDelta, ToolCall, selector
 from .providers.router import Role, Route
 from .store import Store
 from .tools import relevance
@@ -43,6 +43,8 @@ its ref with ui_click / ui_type. Take a new snapshot after the screen changes; r
 there themselves; never type passwords, one-time codes or card numbers.
 - For email use the email_* tools; for anything they cannot do, use the webmail site in the browser.
 - Tools named mcp__<server>__<tool> come from servers the user connected; use them when they fit.
+- If the user asks to change, compare or check language models, use model_switch, model_list, model_current \
+or model_refresh; never claim a switch you did not make.
 - Only the tools likely to be needed are listed. If none fits, call tool_search before saying something cannot be done; what it finds can be called on the next step.
 - When a request is clear and low-risk, act; do not ask for permission in chat. The system itself asks the \
 user to approve consequential actions, so never ask twice.
@@ -330,14 +332,17 @@ class Orchestrator:
         max_steps = int(settings.get("max_steps", 25))
 
         simple = is_simple_request(text)
+        use_case = selector.use_case_for(text, simple)  # which kind of model this request wants
         for step in range(max_steps):
             await self._set_state("thinking")
             # Short commands start on the fast model; anything that runs past two steps moves to the smart one.
             role: Role = "fast" if simple and step < 2 else "smart"
+            # A short command that is still going after two steps has turned into real work.
+            wants = "agent" if use_case == "quick" and step >= 2 else use_case
             # After a denial the model gets one more turn without tools, so it reports back instead of
             # trying other ways to do what the user just refused.
             completion, route = await self._model_turn(run, system, messages,
-                                                       [] if run.denied else tools.schemas(offered), role)
+                                                       [] if run.denied else tools.schemas(offered), role, wants)
             assistant: dict[str, Any] = {"role": "assistant", "content": completion.text}
             if completion.tool_calls:
                 assistant["tool_calls"] = [{"id": c.id, "name": c.name, "args": c.args} for c in completion.tool_calls]
@@ -365,10 +370,11 @@ class Orchestrator:
                                   message=f"Stopped after {max_steps} steps. Say “continue” to carry on."))
 
     async def _model_turn(self, run: Run, system: str, messages: list[dict[str, Any]],
-                          schemas: list[dict[str, Any]], role: Role = "smart") -> tuple[Completion, Route]:
+                          schemas: list[dict[str, Any]], role: Role = "smart",
+                          use_case: str | None = None) -> tuple[Completion, Route]:
         route: Route | None = None
         completion: Completion | None = None
-        async for event in self.router.stream(system, messages, schemas, role):
+        async for event in self.router.stream(system, messages, schemas, role, use_case):
             if isinstance(event, Route):
                 route = event
                 await self._broadcast(msg("assistant.start", run_id=run.id, provider=route.provider,

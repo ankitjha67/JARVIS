@@ -172,3 +172,158 @@ def choose(results: list[Bench]) -> tuple[str | None, str | None]:
     window = max(quickest * 2, 1500)
     fast = max((b for b in usable if b.latency_ms <= window), key=lambda b: (quality(b.model), -b.latency_ms))
     return smart.model, fast.model
+
+
+# ---------------------------------------------------------------------------------------------
+# Choosing by what the request is for (FR-P9)
+# ---------------------------------------------------------------------------------------------
+
+USE_CASES = ("agent", "quick", "code", "reasoning", "vision", "long")
+USE_CASE_LABEL = {"agent": "acting with tools", "quick": "short commands", "code": "writing and reviewing code",
+                  "reasoning": "analysis and planning", "vision": "reading images and screens",
+                  "long": "long documents"}
+FOCUSES = ("balanced", "fastest", "smartest", "latest")
+
+_DATE_IN_ID = re.compile(r"(?<!\d)(20[2-3]\d)[-_]?(0[1-9]|1[0-2])[-_]?(0[1-9]|[12]\d|3[01])(?!\d)")
+_FIT: dict[str, list[tuple[str, float]]] = {
+    "code": [(r"coder|codex|\bcode\b|devstral|codestral|starcoder|deepseek", 3.0)],
+    "reasoning": [(r"opus|fable|mythos|\bo[134]\b|reason|think|\br1\b|\bpro\b|ultra|deep", 1.5),
+                  (r"nano|mini|flash|lite|haiku|instant|\b[1-8]b\b", -1.0)],
+    "quick": [(r"flash|mini|nano|haiku|instant|lite|small|turbo|\bfast\b|\b[1-8]b\b", 1.5)],
+    "vision": [(r"vision|\bvl\b|llava|pixtral|multimodal|gpt-?4o|gpt-?[5-9]|gemini|claude|\bvlm\b|qwen.*vl", 1.5)],
+    "long": [(r"gemini|claude|\b1m\b|200k|128k|long", 1.0)],
+    "agent": [],
+}
+
+
+def released(model_id: str, created: float | None = None) -> float | None:
+    """When a model came out, as unix seconds: the provider's own date when it gives one, else a date in the id."""
+    if created:
+        return float(created)
+    found = _DATE_IN_ID.search(model_id)
+    if not found:
+        return None
+    year, month, day = (int(g) for g in found.groups())
+    try:
+        import datetime as _dt
+
+        return _dt.datetime(year, month, day, tzinfo=_dt.timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def recency(model_id: str, created: float | None = None, now: float | None = None) -> float:
+    """0..1: 1 for a model out in the last two months, falling to 0 at two years. Unknown dates sit at 0.3."""
+    when = released(model_id, created)
+    if when is None:
+        return 0.3
+    age_days = max(0.0, ((now or time.time()) - when) / 86400)
+    return round(max(0.0, min(1.0, 1 - (age_days - 60) / 670)), 3)
+
+
+def fit(model_id: str, use_case: str, context: int | None = None) -> float:
+    """How well a model's kind suits a use, from its name (and its context size for long documents)."""
+    name = model_id.lower().split("/")[-1]
+    bonus = 0.0
+    for pattern, weight in _FIT.get(use_case, ()):
+        if re.search(pattern, name):
+            bonus += weight
+    if use_case == "vision" and bonus == 0:
+        bonus -= 1.0  # nothing says it can see
+    if use_case == "long" and context:
+        bonus += min(2.0, math.log10(max(context, 1000) / 8000))
+    return bonus
+
+
+def score(bench: Bench, use_case: str = "agent", focus: str = "balanced", details: dict[str, Any] | None = None,
+          now: float | None = None) -> float:
+    """One number per model for a use: capability, suitability and recency, minus what its slowness costs."""
+    info = details or {}
+    capability = quality(bench.model)
+    seconds = bench.latency_ms / 1000
+    if use_case == "quick":
+        value = 0.5 * capability - 1.2 * seconds
+    elif use_case == "reasoning":
+        value = 1.3 * capability - max(0.0, seconds - 8) / 3
+    else:
+        value = capability - max(0.0, seconds - SLOW_MS / 1000) / 2
+    fresh = recency(bench.model, info.get("created"), now)
+    suited = fit(bench.model, use_case, info.get("context"))
+    if focus == "fastest":  # speed decides; capability only separates models of similar speed
+        return round(0.35 * capability + 0.5 * suited + 0.3 * fresh - 2.0 * seconds, 3)
+    value += suited + 1.5 * fresh
+    if focus == "smartest":
+        value += 0.6 * capability
+    elif focus == "latest":
+        value += 6.0 * fresh  # enough for a new model to beat an older one a tier above it
+    return round(value, 3)
+
+
+_GENERATION = re.compile(r"(?<![a-z\d.])(\d{1,2})(?:[.-](\d{1,2}))?(?![\d.]*[bkmt]\b)(?!\d)")
+
+
+def generation(model_id: str) -> tuple[str, float | None]:
+    """('gemini-flash-lite', 3.5) for 'models/gemini-3.5-flash-lite': the family, and which generation of it."""
+    name = model_id.lower().split("/")[-1]
+    name = _DATE_IN_ID.sub("", name)
+    found = _GENERATION.search(name)
+    if not found:
+        return name, None
+    minor = int(found.group(2) or 0)
+    number = int(found.group(1)) + (minor / 10 if minor < 10 else minor / 100)
+    family = re.sub(r"[-_.]{2,}", "-", name[:found.start()] + name[found.end():]).strip("-_.")
+    return family, number
+
+
+def superseded(models: list[str]) -> set[str]:
+    """Models with a newer generation of the same family in the list (gemini-3.1-flash when 3.5-flash is there)."""
+    newest: dict[str, float] = {}
+    parsed = {m: generation(m) for m in models}
+    for family, number in parsed.values():
+        if number is not None:
+            newest[family] = max(newest.get(family, 0.0), number)
+    return {m for m, (family, number) in parsed.items() if number is not None and number < newest[family]}
+
+
+def ranking(results: list[Bench], use_case: str = "agent", focus: str = "balanced",
+            details: dict[str, dict[str, Any]] | None = None, now: float | None = None) -> list[tuple[float, str]]:
+    """Models that handled a tool call in reasonable time, best first for this use."""
+    usable = [b for b in results if b.tool_ok and b.latency_ms <= TOO_SLOW_MS]
+    # Many providers give no release dates, so an older generation is also recognised by its name. Only working
+    # models count: a newer one that cannot call tools does not make the older one worse.
+    old = superseded([b.model for b in usable])
+    penalty = 4.0 if focus == "latest" else 0.75
+    scored = [(round(score(b, use_case, focus, (details or {}).get(b.model), now) - (penalty if b.model in old else 0), 3),
+               b.model) for b in usable]
+    return sorted(scored, key=lambda pair: (-pair[0], pair[1]))
+
+
+def picks(results: list[Bench], focus: str = "balanced", details: dict[str, dict[str, Any]] | None = None,
+          now: float | None = None) -> dict[str, tuple[str, float]]:
+    """use case -> (model, score) for one provider."""
+    out: dict[str, tuple[str, float]] = {}
+    for use_case in USE_CASES:
+        ranked = ranking(results, use_case, focus, details, now)
+        if ranked:
+            out[use_case] = (ranked[0][1], ranked[0][0])
+    return out
+
+
+_CODE = re.compile(r"(?i)\b(code|function|class|bug|debug|refactor|compile|stack ?trace|exception|regex|sql|script|"
+                   r"python|javascript|typescript|rust|java|c\+\+|unit tests?|pull request|commit|diff|repo)\b")
+_REASON = re.compile(r"(?i)\b(why|explain|analy[sz]e|compare|plan|strategy|trade-?offs?|evaluate|assess|research|"
+                     r"prove|derive|reason|pros and cons|step by step|figure out|investigate|decide)\b")
+_VISION = re.compile(r"(?i)\b(screenshot|screen|image|picture|photo|diagram|chart|what do you see|look at)\b")
+
+
+def use_case_for(text: str, simple: bool = False) -> str:
+    """Which kind of model a request wants. Order matters: code beats reasoning beats the rest."""
+    if len(text) > 12000:
+        return "long"
+    if _CODE.search(text):
+        return "code"
+    if _VISION.search(text):
+        return "vision"
+    if _REASON.search(text):
+        return "reasoning"
+    return "quick" if simple else "agent"

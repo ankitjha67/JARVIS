@@ -78,8 +78,13 @@ class AnthropicProvider:
     async def list_models(self) -> list[str]:
         try:
             ids: list[str] = []
+            details: dict[str, dict[str, Any]] = {}
             async for model in self._client.with_options(timeout=10.0).models.list():
                 ids.append(model.id)
+                made = getattr(model, "created_at", None)
+                details[model.id] = {"created": made.timestamp() if hasattr(made, "timestamp") else None,
+                                     "context": None}
+            self.details = details  # read by the router to rank models by how recent they are
             return ids
         except anthropic.AnthropicError as exc:
             raise _translate(exc) from exc

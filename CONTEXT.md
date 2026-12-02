@@ -125,6 +125,19 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-02 (night) — 1.6.0: model choice by use, switching by voice
+
+**Done**
+- `providers/selector.py`: use cases, `score` / `ranking` / `picks`, `released` / `recency`, `generation` / `superseded`, `use_case_for`. Adapters keep `details` (created, context) from the model list.
+- `providers/router.py`: `ProviderStatus.picks`, `pick_scores`, `new_models`; `candidates(role, use_case)` with mode `best`, `focus`, `pins`; `stream(..., use_case)`. The orchestrator classifies each request and passes its use.
+- `tools/model_tools.py`: `model_switch`, `model_list`, `model_current`, `model_refresh`; fast paths in `fast_path.py`; Settings → Models section (`ModelChoices`).
+- Tests: `tests/test_model_switch.py` (22).
+
+**Known gaps**
+- NVIDIA NIM and Gemini list models without release dates; recency there is inferred from the generation number in the id.
+- Only the top 16 models per provider are tested, so a long provider list has untested models that cannot be chosen automatically (they can still be asked for by name).
+- Scripted providers in tests answer instantly, so the "fastest" leaning is unit-tested on fixed latencies and was checked live rather than through the Hub fixture.
+
 ### 2026-12-02 (evening) — 1.5.0: provider layers, fuller Desk, phone, installers
 
 **Done**

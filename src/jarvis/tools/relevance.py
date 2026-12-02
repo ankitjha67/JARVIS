@@ -28,6 +28,7 @@ CORE: frozenset[str] = frozenset({
     "ui_snapshot", "ui_click", "ui_type", "ui_hotkey",
     "browser_open", "browser_snapshot", "browser_read", "browser_click", "browser_type",
     "weather_get", "timer_set", "reminder_set", "memory_remember", "memory_recall", "note_add",
+    "model_switch", "model_current",
 })
 
 _STOP = frozenset("""a an the to of in on at for from with by and or is are was be it this that these those my me
@@ -56,6 +57,8 @@ _SYNONYMS: dict[str, tuple[str, ...]] = {
     "remember": ("memory",), "forget": ("memory",), "focus": ("focus",), "pomodoro": ("focus",),
     "screen": ("screen", "screenshot"), "summarise": ("research", "digest"), "summarize": ("research", "digest"),
     "miss": ("inbox", "briefing"), "unread": ("inbox", "email"), "brief": ("briefing",), "day": ("briefing", "todo"),
+    "llm": ("model",), "faster": ("model", "switch"), "smarter": ("model", "switch"), "opus": ("model",),
+    "claude": ("model",), "gpt": ("model",), "gemini": ("model",), "llama": ("model",), "groq": ("model",),
     "home": ("ha",), "post": ("buffer",), "tweet": ("buffer",), "skill": ("skill", "community"),
     "undo": ("undo",), "schedule": ("schedule", "routine"), "every": ("schedule", "routine"),
     "daily": ("routine", "schedule", "note"), "health": ("fitness",), "water": ("fitness",), "steps": ("fitness",),

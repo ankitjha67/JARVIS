@@ -55,6 +55,15 @@ _p(r"^(?:good (?:morning|afternoon|evening)|brief me|(?:give me )?my (?:daily )?
 _p(r"^show(?: me)?(?: my| the)? (health|sleep|weather|to-?dos?|tasks|messages|inbox|news|headlines|traffic|"
    r"calendar|schedule|agenda|memos|desk)(?: data| card| list)?[.!?]?$", "desk_show", None, "Here it is.")
 
+# Language models ("switch to the fastest model", "use the claude opus model", "which model are you using")
+_p(r"^(?:switch|change|go back) to (?:the )?(fastest|quickest|smartest|strongest|latest|newest|best|automatic|auto|default)"
+   r"(?: model| mode)?[.!?]?$", "model_switch", None, "Switching model.")
+_p(r"^(?:switch to|change to|use) (?:the )?(.+?) model[.!?]?$", "model_switch", None, "Switching model.")
+_p(r"^(?:which|what) (?:model|llm)(?: are you(?: using| on)?| is (?:this|in use|running))?[.!?]?$",
+   "model_current", {}, "Checking the model.")
+_p(r"^(?:check for|find|look for|get) (?:new|the latest|newer) models[.!?]?$|^refresh (?:the )?models[.!?]?$",
+   "model_refresh", {}, "Checking providers for new models.")
+
 # Time
 _p(r"^what(?:'s| is) the time\??$", "shell_run", {"command": "Get-Date -Format 'hh:mm:ss tt'"}, "Checking the time.")
 _p(r"^what time is it\??$", "shell_run", {"command": "Get-Date -Format 'hh:mm:ss tt'"}, "Checking the time.")
@@ -94,6 +103,10 @@ def _build_args(pattern_args: dict[str, Any] | None, tool: str, groups: tuple[st
         if pattern_args and "mute" in pattern_args:
             return dict(pattern_args)
         return {"change": 10} if "up" in str(groups) else {"change": -10}
+
+    if tool == "model_switch":
+        target = next((g for g in groups if g), "").strip()
+        return {"target": {"automatic": "auto", "default": "auto"}.get(target.lower(), target)}
 
     if tool == "desk_show" and groups and groups[0]:
         word = groups[0].lower().replace("-", "")

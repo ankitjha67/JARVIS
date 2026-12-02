@@ -1017,3 +1017,11 @@ input:disabled { opacity: 0.5; }
 .conn-row > b { min-width: 0; overflow-wrap: anywhere; } .conn-row > .desk-kind { grid-column: 3; } .conn-row > .desk-icon { grid-column: 5; }
 
 .desk-card .block__aside { max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Settings: which model serves each kind of request ------------------------------------------- */
+.models-now { display: grid; gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+.models-now__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.models-now__table caption { text-align: left; padding-bottom: var(--s1); font: 600 10px/1.6 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); }
+.models-now__table th, .models-now__table td { text-align: left; padding: 5px var(--s2) 5px 0; border-bottom: 1px solid var(--line); font-weight: 400; overflow-wrap: anywhere; }
+.models-now__table th { width: 30%; color: var(--text-dim); }
+.models-now__actions { display: flex; flex-wrap: wrap; gap: var(--s2); }

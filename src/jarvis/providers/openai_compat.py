@@ -82,6 +82,15 @@ class OpenAICompatProvider:
         except openai.OpenAIError as exc:
             raise _translate(exc, self.spec.label) from exc
         ids = sorted({m.id for m in page.data})
+        details: dict[str, dict[str, Any]] = {}
+        for m in page.data:
+            extra = getattr(m, "model_extra", None) or {}
+            created = getattr(m, "created", None) or extra.get("created")
+            context = (extra.get("context_length") or extra.get("context_window") or extra.get("inputTokenLimit")
+                       or extra.get("max_context_length"))
+            details[m.id] = {"created": float(created) if isinstance(created, (int, float)) and created > 1e9 else None,
+                             "context": int(context) if isinstance(context, (int, float)) and context > 0 else None}
+        self.details = details  # read by the router to rank models by how recent they are
         return [i for i in ids if not any(h in i.lower() for h in _NON_CHAT_HINTS)]
 
     async def loaded_models(self) -> list[str]:

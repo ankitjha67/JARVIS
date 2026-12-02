@@ -49,6 +49,58 @@ const THEMES: { id: ThemeId; name: string; help: string }[] = [
   { id: 'sovereign', name: 'Sovereign Executive', help: 'Champagne gold on obsidian. Luxury editorial aesthetic.' },
 ];
 
+const USE_CASES: [string, string][] = [
+  ['agent', 'Acting with tools'], ['quick', 'Short commands'], ['code', 'Code'], ['reasoning', 'Analysis and planning'],
+  ['vision', 'Images and screens'], ['long', 'Long documents'],
+];
+
+/** Which model serves each kind of request right now, any model asked for by name, and a check for new models. */
+function ModelChoices({ settings, providers, patch }: { settings: SettingsT; providers: ProviderStatus[]; patch: (p: Record<string, unknown>) => void }) {
+  const pins = settings.routing.pins ?? {};
+  const mode = settings.routing.mode;
+  const ready = providers.filter((p) => p.state === 'ok' && !(settings.privacy_mode === 'local' && !p.local) && !(settings.privacy_mode === 'cloud' && p.local));
+  const ordered = mode === 'manual' ? ready.filter((p) => p.id === settings.routing.manual_provider)
+    : [...ready].sort((a, b) => settings.routing.order.indexOf(a.id) - settings.routing.order.indexOf(b.id));
+  const chosen = (useCase: string): { model: string; provider: string; pinned: boolean } | null => {
+    const pin = pins[useCase] ?? pins['*'];
+    const pinnedTo = pin && ready.find((p) => p.id === pin.provider);
+    if (pin && pinnedTo) return { model: pin.model, provider: pinnedTo.label, pinned: true };
+    const list = mode === 'best' ? [...ordered].sort((a, b) => (b.pick_scores?.[useCase] ?? -1e9) - (a.pick_scores?.[useCase] ?? -1e9)) : ordered;
+    const first = list[0];
+    const model = first && (first.picks?.[useCase] ?? (useCase === 'quick' ? first.fast_model ?? first.model : first.model));
+    return first && model ? { model, provider: first.label, pinned: false } : null;
+  };
+  const fresh = providers.flatMap((p) => (p.new_models ?? []).map((m) => `${m} (${p.label})`));
+  const testing = providers.some((p) => p.state === 'testing');
+  return (
+    <div className="models-now">
+      <table className="models-now__table">
+        <caption>In use now</caption>
+        <tbody>
+          {USE_CASES.map(([id, label]) => {
+            const c = chosen(id);
+            return (
+              <tr key={id}>
+                <th scope="row">{label}</th>
+                <td className="mono">{c ? c.model : '—'}</td>
+                <td className="muted">{c ? `${c.provider}${c.pinned ? ' · asked for by name' : ''}` : 'no model ready'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="models-now__actions">
+        <button className="btn" type="button" disabled={testing} onClick={() => send({ type: 'providers.refresh', retest: true })}>
+          {testing ? 'Testing models…' : 'Check for new models and re-test'}
+        </button>
+        {Object.keys(pins).length > 0 && <button className="btn" type="button" onClick={() => patch({ routing: { pins: {} } })}>Stop using the model asked for by name</button>}
+      </div>
+      {fresh.length > 0 && <p className="muted">New since the last check: {fresh.slice(0, 6).join(', ')}{fresh.length > 6 ? ` and ${fresh.length - 6} more` : ''}</p>}
+      <p className="muted">You can also say “switch to the fastest model”, “use the Claude Opus model”, “which model are you using” or “go back to automatic”.</p>
+    </div>
+  );
+}
+
 const STATE_TEXT: Record<ProviderStatus['state'], string> = {
   ok: 'Ready', no_key: 'Needs an API key', unreachable: 'Not reachable', error: 'Error', no_model: 'Choose a model',
   blocked: 'Blocked by privacy mode', testing: 'Testing models…', unknown: 'Checking…',
@@ -498,10 +550,21 @@ export function SettingsView() {
         <div className="field field--inline">
           <label htmlFor="route-mode">Mode</label>
           <select id="route-mode" value={settings.routing.mode} onChange={(e) => patch({ routing: { mode: e.target.value } })}>
-            <option value="auto">Auto — first ready provider in the order below</option>
+            <option value="auto">Auto — first ready provider in the order</option>
+            <option value="best">Best — best model per kind of request</option>
             <option value="manual">Manual — always use one provider</option>
           </select>
         </div>
+        <div className="field field--inline">
+          <label htmlFor="route-focus">Lean towards</label>
+          <select id="route-focus" value={settings.routing.focus ?? 'balanced'} onChange={(e) => patch({ routing: { focus: e.target.value } })}>
+            <option value="balanced">Balanced — capable, recent and quick enough</option>
+            <option value="fastest">Fastest — the quickest model that handles tools</option>
+            <option value="smartest">Smartest — the most capable, even if slower</option>
+            <option value="latest">Latest — the most recently released</option>
+          </select>
+        </div>
+        <ModelChoices settings={settings} providers={providers} patch={patch} />
         {settings.routing.mode === 'manual' ? (
           <div className="field field--inline">
             <label htmlFor="route-manual">Provider</label>

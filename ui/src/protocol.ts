@@ -11,7 +11,11 @@ export interface Settings {
   onboarding_complete: boolean;
   assistant_name: string;
   privacy_mode: PrivacyMode;
-  routing: { mode: 'auto' | 'manual'; order: string[]; manual_provider: string | null };
+  routing: {
+    mode: 'auto' | 'manual' | 'best'; order: string[]; manual_provider: string | null;
+    focus?: 'balanced' | 'fastest' | 'smartest' | 'latest';
+    pins?: Record<string, { provider: string; model: string }>; // use case (or "*") -> a model asked for by name
+  };
   models: Record<string, string | null>;
   voice: { speak: boolean; auto_send: boolean; quiet_ms: number; wake_word: boolean; wake_sensitivity: number; wake_keys: string;
     wake_ack: boolean; wake_reply: string; wake_aliases: string[];
@@ -76,6 +80,9 @@ export interface ProviderStatus {
   alternates: string[]; // fallback models, best first
   bench: ModelBench[];
   bench_at: number | null;
+  picks?: Record<string, string>; // use case -> the model chosen for it
+  pick_scores?: Record<string, number>;
+  new_models?: string[]; // appeared since the previous check
 }
 
 export interface ModelBench {

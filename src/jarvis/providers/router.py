@@ -43,6 +43,9 @@ class ProviderStatus:
     alternates: list[str] = field(default_factory=list)  # other tested models, best first (fallbacks)
     bench: list[dict[str, Any]] = field(default_factory=list)
     bench_at: float | None = None  # unix seconds of the last model test
+    picks: dict[str, str] = field(default_factory=dict)  # use case -> the model chosen for it
+    pick_scores: dict[str, float] = field(default_factory=dict)  # use case -> that model's score (to compare providers)
+    new_models: list[str] = field(default_factory=list)  # ids that appeared since the previous check
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -52,6 +55,11 @@ class ProviderStatus:
 class Route:
     provider: str
     model: str
+
+
+def _bench(row: dict[str, Any]) -> selector.Bench:
+    """A saved test result as a Bench, ignoring fields added for display."""
+    return selector.Bench(row["model"], bool(row["ok"]), bool(row["tool_ok"]), int(row["latency_ms"]), str(row.get("error", "")))
 
 
 ProviderFactory = Callable[[ProviderSpec, str | None], Provider]
@@ -74,6 +82,8 @@ class Router:
         self._bench_store = bench_store
         self._bench: dict[str, dict[str, Any]] = dict(bench_store(None)) if bench_store else {}
         self._bench_tasks: dict[str, asyncio.Task[None]] = {}
+        self._details: dict[str, dict[str, dict[str, Any]]] = {}  # provider -> model -> {created, context}
+        self._seen: dict[str, set[str]] = {}  # provider -> model ids at the previous check
         self.on_change: Callable[[], Awaitable[None]] | None = None
 
     # -- clients --------------------------------------------------------------------------------
@@ -148,10 +158,16 @@ class Router:
             st.state, st.detail = "error", f"Probe failed ({type(exc).__name__})."
             return st
         st.latency_ms = int((time.perf_counter() - started) * 1000)
+        self._details[spec.id] = dict(getattr(client, "details", None) or {})
+        before = self._seen.get(spec.id)
+        st.new_models = sorted(set(st.models) - before)[:20] if before is not None else []
+        self._seen[spec.id] = set(st.models)
+        focus = str((settings.get("routing") or {}).get("focus") or "balanced")
 
         pinned = settings["models"].get(spec.id)
         if pinned:
             st.model = st.fast_model = pinned  # an explicit choice in Settings always wins
+            self._plain_picks(st)
         elif spec.local:
             if spec.id == "lmstudio" and isinstance(client, OpenAICompatProvider):
                 loaded = await client.loaded_models()
@@ -159,8 +175,9 @@ class Router:
             elif len(st.models) == 1:
                 st.model = st.models[0]
             st.fast_model = st.model
+            self._plain_picks(st)
         else:
-            self._auto_select(spec, client, st)
+            self._auto_select(spec, client, st, focus)
 
         if st.model:
             st.state = "ok"
@@ -172,16 +189,42 @@ class Router:
 
     # -- automatic model selection ----------------------------------------------------------------
 
-    def _auto_select(self, spec: ProviderSpec, client: Provider, st: ProviderStatus) -> None:
+    def _plain_picks(self, st: ProviderStatus) -> None:
+        """A provider with one model (a local runtime, or a model fixed in Settings) uses it for everything."""
+        if not st.model:
+            return
+        info = self._details.get(st.id, {}).get(st.model)
+        for use_case in selector.USE_CASES:
+            st.picks[use_case] = st.model
+            # No measured speed: assume a middling four seconds so tested cloud models can still be compared with it.
+            st.pick_scores[use_case] = selector.score(selector.Bench(st.model, True, True, 4000), use_case,
+                                                      "balanced", info)
+
+    def model_details(self, provider_id: str) -> dict[str, dict[str, Any]]:
+        return self._details.get(provider_id, {})
+
+    def bench_results(self, provider_id: str) -> list[selector.Bench]:
+        saved = self._bench.get(provider_id) or {}
+        return [_bench(r) for r in saved.get("results", [])]
+
+    def _auto_select(self, spec: ProviderSpec, client: Provider, st: ProviderStatus, focus: str = "balanced") -> None:
         st.auto = True
         sig = selector.signature(st.models)
         saved = self._bench.get(spec.id)
         fresh = bool(saved and saved.get("sig") == sig and time.time() - saved.get("at", 0) < selector.BENCH_TTL_S)
         if saved and saved.get("sig") == sig:
-            results = [selector.Bench(**r) for r in saved.get("results", [])]
-            st.bench = sorted(saved.get("results", []), key=lambda r: (not r["tool_ok"], r["latency_ms"]))
+            results = [_bench(r) for r in saved.get("results", [])]
+            # Copies: the rows are annotated for display below and must not change what is saved.
+            st.bench = sorted((dict(r) for r in saved.get("results", [])), key=lambda r: (not r["tool_ok"], r["latency_ms"]))
             st.bench_at = saved.get("at")
             st.model, st.fast_model = selector.choose(results)
+            details = self._details.get(spec.id, {})
+            for use_case, (model, value) in selector.picks(results, focus, details).items():
+                st.picks[use_case], st.pick_scores[use_case] = model, value
+            for row in st.bench:  # shown in Settings and by model_list
+                when = selector.released(row["model"], (details.get(row["model"]) or {}).get("created"))
+                row["released"] = time.strftime("%Y-%m-%d", time.gmtime(when)) if when else None
+                row["context"] = (details.get(row["model"]) or {}).get("context")
             st.alternates = [m for m in selector.ranked(results) if m not in (st.model, st.fast_model)][:MAX_ALTERNATES]
             if not st.model and fresh:
                 st.detail = "None of this provider's models handled a tool call. Choose one manually in Settings."
@@ -212,19 +255,38 @@ class Router:
 
     # -- routing --------------------------------------------------------------------------------
 
-    def candidates(self, role: Role = "smart") -> list[Route]:
-        """Ordered routes permitted by privacy mode and routing mode. Enforced here, not in the UI."""
+    def candidates(self, role: Role = "smart", use_case: str | None = None) -> list[Route]:
+        """Ordered routes permitted by privacy mode and routing mode. Enforced here, not in the UI.
+
+        `use_case` (agent, quick, code, reasoning, vision, long) selects each provider's model for that kind of
+        request. A model the user asked for by name (routing.pins) comes first; the usual routes follow, so a
+        request still gets answered if that model is down.
+        """
         settings = self._get_settings()
         routing = settings["routing"]
         mode = settings["privacy_mode"]  # local: local runtimes only · cloud: cloud only · hybrid: both
+        use_case = use_case or ("quick" if role == "fast" else "agent")
         if routing["mode"] == "manual" and routing.get("manual_provider"):
             order = [routing["manual_provider"]]
         else:
             known = {s.id: s for s in all_specs(settings)}
             order = [p for p in routing["order"] if p in known]
             order += [pid for pid in known if pid not in order]
+            if routing["mode"] == "best":
+                # The provider whose model scores highest for this kind of request goes first; the saved order
+                # only breaks ties.
+                position = {pid: i for i, pid in enumerate(order)}
+                order.sort(key=lambda pid: (-(self._status[pid].pick_scores.get(use_case, -1e9)
+                                              if pid in self._status else -1e9), position[pid]))
         by_id = {s.id: s for s in all_specs(settings)}
         routes: list[Route] = []
+        pins = routing.get("pins") or {}
+        pin = pins.get(use_case) or pins.get("*")
+        if pin and pin.get("provider") in by_id:
+            spec, st = by_id[pin["provider"]], self._status.get(pin["provider"])
+            allowed = not ((mode == "local" and not spec.local) or (mode == "cloud" and spec.local))
+            if allowed and st and st.state == "ok":
+                routes.append(Route(pin["provider"], pin["model"]))
         for pid in order:
             spec = by_id.get(pid)
             st = self._status.get(pid)
@@ -232,8 +294,9 @@ class Router:
                 continue
             if (mode == "local" and not spec.local) or (mode == "cloud" and spec.local):
                 continue
-            first = (st.fast_model or st.model) if role == "fast" else st.model
-            routes.append(Route(pid, first))
+            first = st.picks.get(use_case) or ((st.fast_model or st.model) if role == "fast" else st.model)
+            if all(r.model != first or r.provider != pid for r in routes):
+                routes.append(Route(pid, first))
             # The provider's other tested models are the next fallbacks before moving to another provider.
             for other in (st.model, st.fast_model, *st.alternates):
                 if other and all(r.model != other or r.provider != pid for r in routes):
@@ -241,13 +304,14 @@ class Router:
         return routes
 
     async def stream(
-        self, system: str, messages: list[Message], tools: list[ToolSchema], role: Role = "smart"
+        self, system: str, messages: list[Message], tools: list[ToolSchema], role: Role = "smart",
+        use_case: str | None = None,
     ) -> AsyncIterator[Route | StreamEvent]:
         """Yield the chosen Route, then stream events. Falls back only before any output is produced."""
-        routes = self.candidates(role)
+        routes = self.candidates(role, use_case)
         if not routes:
             await self.probe()
-            routes = self.candidates(role)
+            routes = self.candidates(role, use_case)
         if not routes:
             if any(s.state == "testing" for s in self._status.values()):
                 raise ProviderError("Still testing which models work — try again in a few seconds.",
