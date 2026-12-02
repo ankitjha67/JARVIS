@@ -135,15 +135,17 @@ async def test_the_tools_themselves_work_end_to_end(textedit):
     ref = next(e["ref"] for e in snapshot["elements"] if e["type"] == "edit")
     typed = await REGISTRY["ui_type"].handler(REGISTRY["ui_type"].args_model(text="via tools", ref=ref, clear=True))
     assert typed["typed_chars"] == 9
-    assert _wait(lambda: _document_text().lower() == "via tools", timeout=10), {
-        "document": _document_text(), "typed_into": typed,
-        "snapshot_app": snapshot.get("app"), "edits": [e for e in snapshot["elements"] if e["type"] == "edit"][:4],
-        "secure_input": subprocess.run("ioreg -l -w 0 | grep -c kCGSSessionSecureInputPID", shell=True, capture_output=True,
-                                       text=True).stdout.strip(),
-        "processes": subprocess.run(
-            "ps -axo pid,etime,command | grep -i -E 'python|jarvis|say |osascript|UserNotificationCenter|"
-            "CoreServicesUIAgent|SecurityAgent|universalAccessAuthWarn|tccd' | grep -v grep | cut -c1-150",
-            shell=True, capture_output=True, text=True).stdout.splitlines()[:25]}
+    landed = _wait(lambda: _document_text().lower() == "via tools", timeout=10)
+    if not landed:  # leave evidence for CI: what is on screen, and what the window contains
+        shot = os.path.join(os.environ.get("JARVIS_DATA_DIR") or ".", "desktop-failure.png")
+        os.makedirs(os.path.dirname(shot) or ".", exist_ok=True)
+        subprocess.run(["/usr/sbin/screencapture", "-x", shot], check=False, timeout=30)
+        tree = subprocess.run(["/usr/bin/osascript", "-e", 'tell application "System Events" to tell process "TextEdit" '
+                               'to get {role, subrole, description, name} of every UI element of window 1'],
+                              capture_output=True, text=True, timeout=30)
+        print("WINDOW CONTENTS:", tree.stdout.strip()[:1500], tree.stderr.strip()[:300])
+        print("TYPED:", typed, "| SNAPSHOT:", [e for e in snapshot["elements"]][:12])
+    assert landed, _document_text()
     hotkey = REGISTRY["ui_hotkey"]
     assert (await hotkey.handler(hotkey.args_model(keys="cmd+a")))["sent"] == "cmd+a"
     apps = await REGISTRY["apps_search"].handler(REGISTRY["apps_search"].args_model(name="textedit"))

@@ -62,6 +62,14 @@ jobs:
         if: ${{ runner.os == 'macOS' && !cancelled() }}
         run: uv run pytest tests/test_macos_desktop.py -v
 
+      - name: Keep the screen from a failed desktop test
+        if: ${{ failure() && runner.os == 'macOS' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-desktop-failure
+          path: ci-data/desktop-failure.png
+          if-no-files-found: ignore
+
       - name: Doctor (what works on this runner)
         if: ${{ !cancelled() }}
         run: uv run jarvis --doctor
