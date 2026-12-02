@@ -136,9 +136,14 @@ async def test_the_tools_themselves_work_end_to_end(textedit):
     typed = await REGISTRY["ui_type"].handler(REGISTRY["ui_type"].args_model(text="via tools", ref=ref, clear=True))
     assert typed["typed_chars"] == 9
     assert _wait(lambda: _document_text().lower() == "via tools", timeout=10), {
-        "document": _document_text(), "typed_into": typed, "front": host.foreground_app(),
-        "windows": [(w.get("process"), w.get("title")) for w in rows][:12],
-        "snapshot_app": snapshot.get("app"), "edits": [e for e in snapshot["elements"] if e["type"] == "edit"][:4]}
+        "document": _document_text(), "typed_into": typed,
+        "snapshot_app": snapshot.get("app"), "edits": [e for e in snapshot["elements"] if e["type"] == "edit"][:4],
+        "secure_input": subprocess.run("ioreg -l -w 0 | grep -c kCGSSessionSecureInputPID", shell=True, capture_output=True,
+                                       text=True).stdout.strip(),
+        "processes": subprocess.run(
+            "ps -axo pid,etime,command | grep -i -E 'python|jarvis|say |osascript|UserNotificationCenter|"
+            "CoreServicesUIAgent|SecurityAgent|universalAccessAuthWarn|tccd' | grep -v grep | cut -c1-150",
+            shell=True, capture_output=True, text=True).stdout.splitlines()[:25]}
     hotkey = REGISTRY["ui_hotkey"]
     assert (await hotkey.handler(hotkey.args_model(keys="cmd+a")))["sent"] == "cmd+a"
     apps = await REGISTRY["apps_search"].handler(REGISTRY["apps_search"].args_model(name="textedit"))
