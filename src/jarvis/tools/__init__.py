@@ -18,6 +18,8 @@ from . import (  # noqa: F401
     action_history_tools, dryrun_tools,
     community_catalogue_tools,
     whatsapp_tools, invoice_tools, runbook_tools, knowledge_tools,
+    briefing_tools, inbox_tools, situation_tools, dashboard_tools,
+    voice_memo_tools, digital_human_tools,
 )
 from .registry import REGISTRY, Tool, ToolError, schemas
 

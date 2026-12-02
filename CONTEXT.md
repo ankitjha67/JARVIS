@@ -125,6 +125,21 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-02 — K.A.R.A-inspired advanced features (briefing, inbox, situation room, dashboard, voice memos, avatar)
+
+**Done**
+- Researched tonythetechie's K.A.R.A AI Ecosystem (augma.im) — frame-by-frame video analysis of Instagram reel DeMM_2eBHXW plus three website deep-dives to catalogue all features.
+- Cross-referenced K.A.R.A's feature set against all 59 existing tool modules (255 tools), identified 6 genuine capability gaps.
+- **`briefing_tools.py`** (3 tools): `briefing_generate` (structured multi-section morning briefing aggregating calendar, messages, weather, tasks, health, news into card-ready objects), `briefing_history` (list past briefings), `briefing_quick` (one-line status check).
+- **`inbox_tools.py`** (4 tools): `inbox_ingest` (add messages from any channel to unified inbox), `inbox_list` (filtered view across all channels), `inbox_mark` (read/unread/archive), `inbox_counts` (unread per channel). Supports email, Telegram, Slack, Discord, WhatsApp, SMS, LINE.
+- **`situation_tools.py`** (5 tools): `situation_feed_add` (register RSS/API/webhook/manual/scrape feeds), `situation_feed_list`, `situation_ingest` (push data items into feeds), `situation_briefing` (generate time-windowed briefing with severity breakdown), `situation_alert` (set alert thresholds). Inspired by K.A.R.A's 13-feed Bangkok flood scenario.
+- **`dashboard_tools.py`** (4 tools): `dashboard_widget_add` (register widgets: stat, line/bar/pie chart, gauge, list, heatmap), `dashboard_push` (push data to widget with trend tracking), `dashboard_read` (read current state by tab), `dashboard_snapshot` (save timestamped dashboard state). 5-tab structure: Home/Life/Comms/Work/You.
+- **`voice_memo_tools.py`** (5 tools): `voice_memo_save` (save transcribed audio with metadata), `voice_memo_list`, `voice_memo_search` (full-text search with excerpts), `voice_memo_get`, `voice_memo_delete`.
+- **`digital_human_tools.py`** (6 tools): `avatar_state`, `avatar_mood` (9 moods with intensity), `avatar_pose` (8 poses), `avatar_form` (sphere/human transitions with configurable animation duration), `avatar_colorway` (tri-colour particle scheme), `avatar_particles` (count and animation speed). Inspired by K.A.R.A's 400K-point holographic avatar.
+- Total registered tools: 283.
+
+**Files touched:** `tools/briefing_tools.py` (new), `tools/inbox_tools.py` (new), `tools/situation_tools.py` (new), `tools/dashboard_tools.py` (new), `tools/voice_memo_tools.py` (new), `tools/digital_human_tools.py` (new), `tools/__init__.py`, `PRD.md`, `CONTEXT.md`.
+
 ### 2026-12-01 — LaRossa-inspired skill pack (WhatsApp, invoices, runbooks, knowledge base)
 
 **Done**
