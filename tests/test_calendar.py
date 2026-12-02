@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -219,7 +220,7 @@ def test_feeds_are_cached_and_the_last_good_copy_survives_an_outage(feed):
     assert len(cal.upcoming(24, now=now)) == 1 and len(cal.upcoming(24, now=now)) == 1
     assert feed["calls"] == 1
     name, (_at, mark, events) = next(iter(cal._cache.items()))
-    cal._cache[name] = (0.0, mark, events)  # the copy has gone stale
+    cal._cache[name] = (time.monotonic() - cal.CACHE_S - 1, mark, events)  # the copy has gone stale
     feed["data"] = TimeoutError("slow")
     assert [e["title"] for e in cal.upcoming(24, now=now)] == ["Dentist"]
     assert cal.status()["errors"]
