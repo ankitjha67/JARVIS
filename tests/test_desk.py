@@ -170,6 +170,10 @@ def test_cached_location_does_not_wait_for_the_network(monkeypatch, tmp_path):
             break
         time.sleep(0.05)
     assert location.cached_display() == "Pune, India" and len(started) == 1
+    for _ in range(100):  # the copy on disk is written just after the one in memory
+        if not location._refreshing.is_set():
+            break
+        time.sleep(0.02)
     assert json.loads((tmp_path / "location.json").read_text("utf-8"))["city"] == "Pune"
 
 
