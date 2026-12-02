@@ -45,6 +45,16 @@ _p(r"^stop\s+(?:music|playback|playing)$", "media_control", {"action": "stop"}, 
 _p(r"^(?:what(?:'s| is) the )?weather(?:\s+report)?$", "weather_get", {}, "Checking the weather.")
 _p(r"^weather\s+(?:in|for|at)\s+(.+)$", "weather_get", None, "Checking weather for {0}.")
 
+_p(r"^(?:how(?:'s| is) the )?(?:air quality|aqi)(?:\s+(?:today|now|outside))?\??$", "weather_get", {}, "Checking the air quality.")
+
+# Briefing
+_p(r"^(?:good (?:morning|afternoon|evening)|brief me|(?:give me )?my (?:daily )?briefing|what(?:'s| is) my day(?: look)? like)[.!?]?$",
+   "briefing_generate", {}, "Preparing your briefing.")
+
+# Desk cards ("show me my health data")
+_p(r"^show(?: me)?(?: my| the)? (health|sleep|weather|to-?dos?|tasks|messages|inbox|news|headlines|traffic|"
+   r"calendar|schedule|agenda|memos|desk)(?: data| card| list)?[.!?]?$", "desk_show", None, "Here it is.")
+
 # Time
 _p(r"^what(?:'s| is) the time\??$", "shell_run", {"command": "Get-Date -Format 'hh:mm:ss tt'"}, "Checking the time.")
 _p(r"^what time is it\??$", "shell_run", {"command": "Get-Date -Format 'hh:mm:ss tt'"}, "Checking the time.")
@@ -84,6 +94,12 @@ def _build_args(pattern_args: dict[str, Any] | None, tool: str, groups: tuple[st
         if pattern_args and "mute" in pattern_args:
             return dict(pattern_args)
         return {"change": 10} if "up" in str(groups) else {"change": -10}
+
+    if tool == "desk_show" and groups and groups[0]:
+        word = groups[0].lower().replace("-", "")
+        card = {"sleep": "health", "todo": "todo", "todos": "todo", "tasks": "todo", "inbox": "messages",
+                "headlines": "news", "calendar": "agenda", "schedule": "agenda"}.get(word, word)
+        return {"card": card}
 
     if tool == "weather_get" and groups and groups[0]:
         return {"location": groups[0].strip()}

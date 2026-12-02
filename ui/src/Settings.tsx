@@ -583,6 +583,14 @@ export function SettingsView() {
           <span><strong>Start when I sign in to {OS_NAME}</strong>
             <small>Starts quietly in the notification area, with no window, so it is ready to be called after a restart.</small></span>
         </label>
+        <label className="check">
+          <input type="checkbox" disabled={!settings.voice.wake_word} checked={settings.voice.wake_word && (background.wake_when_closed ?? true)}
+            onChange={(e) => patch({ background: { wake_when_closed: e.target.checked } })} />
+          <span><strong>Keep listening for the wake word after Jarvis is quit</strong>
+            <small>{settings.voice.wake_word
+              ? 'A small listener with its own icon by the clock stays running after you quit, and the microphone stays on, so saying “Jarvis” starts it again. It also starts when you sign in. Right-click that icon and choose Stop listening to end it.'
+              : 'Switch the wake word on above to use this.'}</small></span>
+        </label>
       </section>
       )}
 
@@ -599,7 +607,7 @@ export function SettingsView() {
         <dl className="kv kv--wide">
           <div><dt>Summon Jarvis</dt><dd><kbd>{hotkeys.summon}</kbd></dd></div>
           <div><dt>Kill switch — stop everything</dt><dd><kbd>{hotkeys.kill}</kbd></dd></div>
-          <div><dt>Console / Audit / Settings</dt><dd><kbd>Ctrl+1</kbd> <kbd>Ctrl+2</kbd> <kbd>Ctrl+4</kbd> · Repair <kbd>Ctrl+3</kbd></dd></div>
+          <div><dt>Console / Audit / Settings</dt><dd><kbd>Ctrl+1</kbd> <kbd>Ctrl+2</kbd> <kbd>Ctrl+4</kbd> · Repair <kbd>Ctrl+3</kbd> · Runs <kbd>Ctrl+5</kbd> · Desk <kbd>Ctrl+6</kbd> · Weather <kbd>Ctrl+7</kbd></dd></div>
           <div><dt>Focus command bar · cancel run</dt><dd><kbd>Ctrl+L</kbd> <kbd>Ctrl+.</kbd></dd></div>
           <div><dt>Version</dt><dd>{version}</dd></div>
         </dl>

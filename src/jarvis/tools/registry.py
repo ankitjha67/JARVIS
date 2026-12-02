@@ -80,5 +80,20 @@ def tool(
     return register
 
 
-def schemas() -> list[dict[str, Any]]:
-    return [t.schema() for t in sorted(REGISTRY.values(), key=lambda t: t.name)]
+_SCHEMA_CACHE: dict[str, tuple[Tool, dict[str, Any]]] = {}
+
+
+def schema_of(t: Tool) -> dict[str, Any]:
+    """A tool's JSON schema, built once: pydantic regenerates it on every call otherwise (~0.2 ms per tool)."""
+    cached = _SCHEMA_CACHE.get(t.name)
+    if cached is not None and cached[0] is t:
+        return cached[1]
+    built = t.schema()
+    _SCHEMA_CACHE[t.name] = (t, built)
+    return built
+
+
+def schemas(names: Any = None) -> list[dict[str, Any]]:
+    """Schemas in a stable order. `names` limits them to those tools; None means every tool."""
+    chosen = REGISTRY.values() if names is None else [REGISTRY[n] for n in names if n in REGISTRY]
+    return [schema_of(t) for t in sorted(chosen, key=lambda t: t.name)]

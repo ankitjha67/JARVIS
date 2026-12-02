@@ -94,8 +94,18 @@ DEFAULT_SETTINGS: dict[str, Any] = {
               "stt_engine": "local", "stt_cloud_model": "", "tts_engine": "system", "tts_cloud_model": "",
               "tts_cloud_voice": ""},  # how long to listen; act sooner after this much quiet
     # Windows: closing the window keeps Jarvis running (wake word, hotkeys) behind a notification-area icon.
-    "background": {"keep_running": True, "start_at_login": False},
+    "background": {"keep_running": True, "start_at_login": False,
+                   # After a real quit, a small listener (own tray icon) keeps hearing the wake word. Needs voice.wake_word.
+                   "wake_when_closed": True},
     "max_steps": 25,
+    # auto: offer the model only the tools a request is likely to need (much faster). all: offer every tool.
+    "tool_selection": "auto",
+    # The Desk: add to-dos by itself for what the weather and urgent messages call for (each is labelled with its source).
+    "desk": {"auto_todos": True},
+    # A paired phone on the home network (off unless the user turns it on; plain HTTP, see phone.py).
+    "phone": {"lan_enabled": False, "port": 47822},
+    # Where the user is, when IP geolocation gets it wrong: {"city", "region", "country", "lat", "lon"}. {} = detect.
+    "location": {},
     "autonomy": "guarded",  # guarded | trusted (see policy.decide)
     "email": {"address": "", "imap_host": "", "imap_port": 993, "smtp_host": "", "smtp_port": 465},
     "response_style": {"name": "default", "instruction": ""},

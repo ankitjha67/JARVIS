@@ -110,9 +110,50 @@ class RunCenter(_Client):
     poll: bool = False
 
 
+class WeatherGet(_Client):
+    """The weather panel asks for a report: the user's own place when `location` is empty."""
+    type: Literal["weather.get"]
+    location: str = Field("", max_length=200)
+    units: Literal["metric", "imperial"] = "metric"
+    fresh: bool = False
+
+
+class DeskGet(_Client):
+    """The Desk view asks for its cards (briefing, inbox, to-do, feeds, memos)."""
+    type: Literal["desk.get"]
+    fresh: bool = False
+
+
+class DeskAction(_Client):
+    """A click on a Desk card: tick a to-do, mark a message read, start or stop a voice memo, refresh feeds."""
+    type: Literal["desk.action"]
+    action: Literal["todo_done", "todo_add", "inbox_read", "inbox_archive", "inbox_sync", "feeds_refresh",
+                    "feeds_add_local", "memo_start", "memo_stop", "memo_delete"]
+    id: str = Field("", max_length=120)
+    text: str = Field("", max_length=500)
+
+
+class ConnectionsGet(_Client):
+    """Settings and the Desk ask what is connected: wearables, map providers, channels, calendars, phones."""
+    type: Literal["connections.get"]
+
+
+class PhoneAction(_Client):
+    type: Literal["phone.action"]
+    action: Literal["enable", "disable", "pair", "cancel_pairing", "revoke", "revoke_all", "push_token"]
+    id: str = Field("", max_length=64)
+
+
+class HealthAction(_Client):
+    type: Literal["health.action"]
+    action: Literal["sync", "import"]
+    path: str = Field("", max_length=1000)
+
+
 ClientMessage = Annotated[
     Hello | UserMessage | RunCancel | ApprovalRespond | ConversationNew | SettingsSet | SecretSet
-    | ProvidersRefresh | AuditQuery | WindowControl | WakeCalibrate | VoiceTrain | VoicePreview | SelfHeal | ClientError | RunCenter,
+    | ProvidersRefresh | AuditQuery | WindowControl | WakeCalibrate | VoiceTrain | VoicePreview | SelfHeal | ClientError | RunCenter
+    | WeatherGet | DeskGet | DeskAction | ConnectionsGet | PhoneAction | HealthAction,
     Field(discriminator="type"),
 ]
 client_adapter: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -120,14 +161,15 @@ client_adapter: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
 CLIENT_TYPES = frozenset({
     "hello", "user.message", "run.cancel", "approval.respond", "conversation.new", "settings.set", "secret.set",
     "providers.refresh", "audit.query", "window.control", "wake.calibrate", "voice.train", "voice.preview",
-    "selfheal.action", "client.error", "runs.action",
+    "selfheal.action", "client.error", "runs.action", "weather.get", "desk.get", "desk.action", "connections.get",
+    "phone.action", "health.action",
 })
 
 SERVER_TYPES = frozenset({
     "ready", "state", "telemetry", "providers", "history", "user.echo", "assistant.start", "assistant.delta",
     "assistant.done", "tool.start", "tool.end", "approval.request", "approval.resolved", "settings",
     "audit.page", "ui.focus", "notice", "error", "integrations", "wake.calibration", "voice.training", "voice.session", "voice.level",
-    "selfheal",
+    "selfheal", "weather", "desk", "avatar", "desk.show", "connections",
     "memory.update", "schedule.fire", "agent.update", "clipboard.new", "screen.capture",
     "telegram.message", "ha.state",
     "bg_task.update", "bg_task.step", "research.progress", "research.done",

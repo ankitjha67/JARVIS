@@ -1,46 +1,36 @@
 """Voice call tools: Jarvis can call the user's phone to request approval or deliver urgent messages.
 
-Supports two backends:
-  1. Twilio (recommended) — cloud telephony with built-in TTS, DTMF input gathering, and
-     webhook-based response collection. Needs a Twilio account SID, auth token, and phone number.
-  2. Phone Link fallback — opens the Windows tel: handler (no TTS, no programmatic response).
+The call is placed by whichever telephony provider is set up and suits the country being called — Exotel or
+Plivo for India, Twilio or Telnyx for North America, Vonage or Sinch elsewhere (see `call_providers`). With no
+provider set up, the computer's own calling app is opened instead (no speech, no programmatic response).
 
-Twilio credentials are stored in the key vault (never in settings):
-  - twilio_sid     → Account SID
-  - twilio_token   → Auth token
-  - twilio_number  → Twilio phone number (E.164 format: +1...)
+Provider credentials are stored in the key vault (never in settings); `voice_call_config` lists the key names
+each provider needs and whether each is stored.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+import re
 
 from pydantic import Field
 
-from .. import secrets
-from .. import host
+from .. import call_providers, host
 from ..policy import Tier
 from .registry import Args, ToolError, tool
 
 log = logging.getLogger(__name__)
 
+_recent: dict[str, str] = {}  # call id → provider id, so a later status check goes to the right service
+
 
 def _twilio_configured() -> bool:
-    return all(secrets.get_key(k) for k in ("twilio_sid", "twilio_token", "twilio_number"))
+    return call_providers.PROVIDERS["twilio"].configured()
 
 
-def _twilio_client() -> Any:
-    try:
-        from twilio.rest import Client
-    except ImportError:
-        raise ToolError("The twilio package is not installed. Run: uv pip install twilio")
-    sid = secrets.get_key("twilio_sid")
-    token = secrets.get_key("twilio_token")
-    if not sid or not token:
-        raise ToolError("Twilio credentials not configured. Store twilio_sid, twilio_token, and twilio_number in Settings → Keys.")
-    return Client(sid, token)
+def _escape_xml(text: str) -> str:
+    return call_providers.escape_xml(text)
 
 
 # ---------------------------------------------------------------------------
@@ -54,107 +44,75 @@ class VoiceCallArgs(Args):
         False,
         description="If true, ask the user to press 1 to approve or 2 to deny after the message.",
     )
+    provider: str = Field("", max_length=20, pattern=r"^[a-z]*$",
+                          description="Force one provider: twilio, plivo, exotel, vonage, telnyx or sinch. "
+                                      "Empty picks the best configured one for the number's country.")
 
 
 @tool(
     "voice_call",
-    "Call the user's phone and speak a message using text-to-speech (Twilio). "
+    "Call the user's phone and speak a message using text-to-speech, through the telephony provider that is set "
+    "up and suits the number's country (Exotel, Plivo, Twilio, Vonage, Telnyx or Sinch). "
     "Use when Jarvis needs urgent approval or the user is away from the PC. "
-    "Falls back to Windows Phone Link if Twilio is not configured.",
+    "Falls back to the computer's calling app if no provider is configured.",
     VoiceCallArgs, Tier.T2, sensitive=True,
     summary=lambda a: f"Call {a.phone}: {a.message[:50]}",
 )
 async def voice_call(a: VoiceCallArgs) -> dict:
-    if _twilio_configured():
-        return await _call_twilio(a)
-    return await _call_phone_link(a)
-
-
-async def _call_twilio(a: VoiceCallArgs) -> dict:
-    client = _twilio_client()
-    from_number = secrets.get_key("twilio_number")
-    if not from_number:
-        raise ToolError("Twilio phone number not stored. Add twilio_number in Settings → Keys.")
-
-    twiml_parts = [f'<Say voice="alice">{_escape_xml(a.message)}</Say>']
-
-    if a.gather_response:
-        twiml_parts = [
-            '<Gather numDigits="1" action="" method="POST">',
-            f'  <Say voice="alice">{_escape_xml(a.message)}</Say>',
-            '  <Say voice="alice">Press 1 to approve. Press 2 to deny.</Say>',
-            '</Gather>',
-            '<Say voice="alice">No input received. Goodbye.</Say>',
-        ]
-
-    twiml = "<Response>" + "".join(twiml_parts) + "</Response>"
-
-    try:
-        call = await asyncio.to_thread(
-            client.calls.create,
-            twiml=twiml,
-            to=a.phone,
-            from_=from_number,
-        )
-    except Exception as exc:
-        raise ToolError(f"Twilio call failed: {str(exc)[:300]}") from exc
-
-    return {
-        "provider": "twilio",
-        "call_sid": call.sid,
-        "status": call.status,
-        "to": a.phone,
-        "message_spoken": True,
-    }
+    provider = call_providers.choose(a.phone, a.provider)
+    if provider is None:
+        return await _call_phone_link(a)
+    result = await asyncio.to_thread(provider.call, a.phone, a.message, a.gather_response)
+    if result["call_id"]:
+        _recent[result["call_id"]] = provider.id
+        while len(_recent) > 50:
+            _recent.pop(next(iter(_recent)))
+    return {**result, "call_sid": result["call_id"], "to": a.phone}
 
 
 async def _call_phone_link(a: VoiceCallArgs) -> dict:
-    import re
     digits = re.sub(r"[^\d+]", "", a.phone)
     try:
         await asyncio.to_thread(host.open_uri, f"tel:{digits}")
     except OSError as exc:
         raise ToolError(
-            "No calling app available and Twilio is not configured. "
+            "No calling app is available and no telephony provider is set up. "
             f"Either {'turn on iPhone calls in FaceTime' if host.IS_MAC else 'pair your phone in Phone Link'}, "
-            "or store Twilio credentials in Settings → Keys."
+            "or store a provider's keys in Settings → Keys (voice_call_config lists them)."
         ) from exc
     return {
         "provider": "phone_link",
         "dialling": digits,
         "message_spoken": False,
-        "note": "Phone Link opened. TTS not available without Twilio. The message was NOT spoken — tell the user manually.",
+        "note": "The calling app was opened. Speech is not available without a telephony provider. "
+                "The message was NOT spoken — tell the user manually.",
         "intended_message": a.message,
     }
 
 
 # ---------------------------------------------------------------------------
-# Check call status (Twilio only)
+# Check call status
 # ---------------------------------------------------------------------------
 
 class CallStatusArgs(Args):
-    call_sid: str = Field(..., min_length=10, max_length=50, description="Twilio Call SID from voice_call")
+    call_sid: str = Field(..., min_length=10, max_length=64, pattern=r"^[A-Za-z0-9-]+$",
+                          description="Call id returned by voice_call")
+    provider: str = Field("", max_length=20, pattern=r"^[a-z]*$",
+                          description="The provider that placed it, if known (defaults to the one remembered for this id)")
 
 
 @tool(
     "voice_call_status",
-    "Check the status of a Twilio voice call (queued, ringing, in-progress, completed, failed, etc.).",
+    "Check the status of a voice call (queued, ringing, in-progress, completed, failed, etc.).",
     CallStatusArgs, Tier.T0,
     summary=lambda a: f"Call status: {a.call_sid[:20]}",
 )
 async def voice_call_status(a: CallStatusArgs) -> dict:
-    client = _twilio_client()
-    try:
-        call = await asyncio.to_thread(client.calls(a.call_sid).fetch)
-    except Exception as exc:
-        raise ToolError(f"Could not fetch call status: {str(exc)[:200]}") from exc
-    return {
-        "sid": call.sid,
-        "status": call.status,
-        "duration": call.duration,
-        "to": call.to,
-        "direction": call.direction,
-    }
+    ident = a.provider or _recent.get(a.call_sid) or "twilio"
+    provider = call_providers.PROVIDERS.get(ident)
+    if provider is None:
+        raise ToolError(f"There is no call provider called {ident}.")
+    return {"provider": provider.id, **await asyncio.to_thread(provider.status, a.call_sid)}
 
 
 # ---------------------------------------------------------------------------
@@ -167,28 +125,25 @@ class VoiceConfigArgs(Args):
 
 @tool(
     "voice_call_config",
-    "Check whether voice calling is configured (Twilio credentials and phone number).",
+    "Which telephony providers are set up for voice calls, the regions each suits, and the key names each needs "
+    "(whether each is stored — never the values).",
     VoiceConfigArgs, Tier.T0,
     summary=lambda a: "Voice call config",
 )
 async def voice_call_config(a: VoiceConfigArgs) -> dict:
-    has_sid = bool(secrets.get_key("twilio_sid"))
-    has_token = bool(secrets.get_key("twilio_token"))
-    has_number = bool(secrets.get_key("twilio_number"))
-    twilio_ready = has_sid and has_token and has_number
+    providers = await asyncio.to_thread(call_providers.status)
+    twilio = next(p for p in providers if p["id"] == "twilio")
+    ready = [p["id"] for p in providers if p["configured"]]
     return {
-        "twilio_configured": twilio_ready,
-        "twilio_sid_stored": has_sid,
-        "twilio_token_stored": has_token,
-        "twilio_number_stored": has_number,
-        "fallback": "phone_link" if not twilio_ready else None,
-        "setup_instructions": (
-            "Store three keys in Settings → Keys: twilio_sid (Account SID), "
-            "twilio_token (Auth Token), twilio_number (your Twilio phone number in +E.164 format). "
-            "Free trial at twilio.com gives $15.50 credit."
-        ) if not twilio_ready else "Ready to make calls.",
+        "providers": providers,
+        "configured": ready,
+        "twilio_configured": twilio["configured"],
+        "twilio_sid_stored": twilio["keys"]["twilio_sid"],
+        "twilio_token_stored": twilio["keys"]["twilio_token"],
+        "twilio_number_stored": twilio["keys"]["twilio_number"],
+        "fallback": None if ready else "phone_link",
+        "setup_instructions": "Ready to make calls." if ready else (
+            "Store one provider's keys in Settings → Keys. For India: Exotel or Plivo. Elsewhere: Twilio "
+            "(twilio_sid, twilio_token, twilio_number), Vonage, Telnyx or Sinch. Each provider's entry lists its key names."
+        ),
     }
-
-
-def _escape_xml(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")

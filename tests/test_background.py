@@ -22,9 +22,10 @@ def test_background_settings_are_booleans_only():
 def test_closing_keeps_running_by_default_and_never_starts_at_sign_in_unasked():
     store = Store(":memory:")
     try:
-        assert store.get_settings()["background"] == {"keep_running": True, "start_at_login": False}
+        assert store.get_settings()["background"] == {"keep_running": True, "start_at_login": False,
+                                                       "wake_when_closed": True}
         assert store.update_settings({"background": {"keep_running": False}})["background"] == {
-            "keep_running": False, "start_at_login": False}
+            "keep_running": False, "start_at_login": False, "wake_when_closed": True}
     finally:
         store.close()
 

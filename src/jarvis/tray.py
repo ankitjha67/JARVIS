@@ -50,41 +50,84 @@ def summon_running_copy() -> bool:
     return True
 
 
-def login_command() -> str:
-    """The command Windows runs at sign-in: no console window, and the HUD stays hidden until summoned."""
-    exe = Path(sys.executable)
-    windowless = exe.with_name("pythonw.exe")
-    return f'"{windowless if windowless.exists() else exe}" -m jarvis --background'
-
-
-def starts_at_login() -> bool:
+def is_running() -> bool:
+    """Whether a full copy of Jarvis is running (its icon window exists). Sends it nothing."""
     if not AVAILABLE:
         return False
+    import win32gui
+
+    try:
+        return bool(win32gui.FindWindow(_CLASS, _TITLE))
+    except win32gui.error:
+        return False
+
+
+def windowless_python() -> str:
+    """The interpreter that runs without a console window, where there is one."""
+    exe = Path(sys.executable)
+    windowless = exe.with_name("pythonw.exe")
+    return str(windowless if windowless.exists() else exe)
+
+
+_LOGIN_FLAGS = {"app": "--background", "sentinel": "--sentinel"}
+
+
+def login_command(mode: str = "app") -> str:
+    """The command Windows runs at sign-in, with no console window.
+
+    "app" starts Jarvis with the HUD hidden until summoned; "sentinel" starts only the small listener that
+    opens Jarvis when it hears the wake word.
+    """
+    return f'"{windowless_python()}" -m jarvis {_LOGIN_FLAGS[mode]}'
+
+
+def login_mode_for(settings: dict) -> str | None:
+    """What should start at sign-in: the app if asked for, else the wake listener if it is wanted, else nothing."""
+    background = settings.get("background") or {}
+    if background.get("start_at_login"):
+        return "app"
+    if (settings.get("voice") or {}).get("wake_word") and background.get("wake_when_closed", True):
+        return "sentinel"
+    return None
+
+
+def login_entry() -> str | None:
+    """Which of Jarvis's sign-in entries is present: "app", "sentinel" or None."""
+    if not AVAILABLE:
+        return None
     import winreg
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
             value, _ = winreg.QueryValueEx(key, _RUN_NAME)
     except OSError:
-        return False
-    return str(value) == login_command()
+        return None
+    return next((mode for mode in _LOGIN_FLAGS if str(value) == login_command(mode)), None)
 
 
-def set_start_at_login(enabled: bool) -> None:
-    """Add or remove Jarvis's own entry in the current user's sign-in list. Nothing system-wide is touched."""
+def set_login_entry(mode: str | None) -> None:
+    """Set or remove Jarvis's own entry in the current user's sign-in list. Nothing system-wide is touched."""
     if not AVAILABLE:
         return
     import winreg
 
     # A brand-new Windows account may not have this key yet, so it is created when missing.
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-        if enabled:
-            winreg.SetValueEx(key, _RUN_NAME, 0, winreg.REG_SZ, login_command())
+        if mode is not None:
+            winreg.SetValueEx(key, _RUN_NAME, 0, winreg.REG_SZ, login_command(mode))
             return
         try:
             winreg.DeleteValue(key, _RUN_NAME)
         except FileNotFoundError:
             pass
+
+
+def starts_at_login() -> bool:
+    return login_entry() == "app"
+
+
+def set_start_at_login(enabled: bool) -> None:
+    set_login_entry("app" if enabled else None)
 
 
 class Tray:
@@ -94,9 +137,14 @@ class Tray:
     """
 
     def __init__(self, name: str, on_open: Callable[[], None], on_quit: Callable[[], None],
-                 on_toggle_wake: Callable[[bool], None], status: Callable[[], tuple[str, bool]]) -> None:
+                 on_toggle_wake: Callable[[bool], None] | None, status: Callable[[], tuple[str, bool]],
+                 title: str | None = None, quit_label: str | None = None) -> None:
         self.name = name
         self._on_open, self._on_quit, self._on_toggle_wake, self._status = on_open, on_quit, on_toggle_wake, status
+        # The wake listener that runs while Jarvis is closed passes its own title, so it is never mistaken
+        # for a running copy of the app; it has no wake toggle (stopping it is its "quit").
+        self._title = title
+        self._quit_label = quit_label or f"Quit {name}"
         self._hwnd = 0
         self._icon = 0
         self._tip = ""
@@ -139,6 +187,8 @@ class Tray:
 
     def _tooltip(self) -> str:
         line, _ = self._status()
+        if line.startswith(self.name):
+            return line[:127]  # the line already names the assistant ("Jarvis is closed · …")
         return f"{self.name} · {line}"[:127] if line else self.name[:127]
 
     def _icon_data(self, flags: int, tip: str) -> tuple:
@@ -173,7 +223,7 @@ class Tray:
                 taskbar_created: self._on_taskbar_created,
             }
             win32gui.RegisterClass(window_class)
-            self._hwnd = win32gui.CreateWindow(_CLASS, _TITLE, 0, 0, 0, 0, 0, 0, 0, instance, None)
+            self._hwnd = win32gui.CreateWindow(_CLASS, self._title or _TITLE, 0, 0, 0, 0, 0, 0, 0, instance, None)
             try:
                 self._icon = win32gui.LoadImage(
                     0, str(ROOT / "assets" / "logo.ico"), win32con.IMAGE_ICON, 0, 0,
@@ -246,10 +296,11 @@ class Tray:
                 win32gui.AppendMenu(menu, win32con.MF_STRING | win32con.MF_GRAYED, 0, line)
                 win32gui.AppendMenu(menu, win32con.MF_SEPARATOR, 0, "")
             win32gui.AppendMenu(menu, win32con.MF_STRING, _OPEN, f"Open {self.name}")
-            win32gui.AppendMenu(menu, win32con.MF_STRING | (win32con.MF_CHECKED if wake_on else 0), _WAKE,
-                                f"Listen for “{self.name}”")
+            if self._on_toggle_wake is not None:
+                win32gui.AppendMenu(menu, win32con.MF_STRING | (win32con.MF_CHECKED if wake_on else 0), _WAKE,
+                                    f"Listen for “{self.name}”")
             win32gui.AppendMenu(menu, win32con.MF_SEPARATOR, 0, "")
-            win32gui.AppendMenu(menu, win32con.MF_STRING, _QUIT, f"Quit {self.name}")
+            win32gui.AppendMenu(menu, win32con.MF_STRING, _QUIT, self._quit_label)
             win32gui.SetMenuDefaultItem(menu, 0 if not line else 2, 1)
             x, y = win32gui.GetCursorPos()
             try:
@@ -264,8 +315,9 @@ class Tray:
             win32gui.DestroyMenu(menu)
         if chosen == _OPEN:
             self._call(self._on_open)
-        elif chosen == _WAKE:
-            self._call(lambda: self._on_toggle_wake(not wake_on))
+        elif chosen == _WAKE and self._on_toggle_wake is not None:
+            toggle = self._on_toggle_wake
+            self._call(lambda: toggle(not wake_on))
         elif chosen == _QUIT:
             self._call(self._on_quit)
 

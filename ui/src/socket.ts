@@ -60,6 +60,12 @@ export async function downloadWorkbook(id: string): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** GET a path on the core with this window's token (map tiles and other binary data the socket cannot carry). */
+export async function coreFetch(path: string): Promise<Response> {
+  const base = import.meta.env.DEV ? `http://127.0.0.1:${CORE_PORT}` : '';
+  return fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token ?? ''}` } });
+}
+
 /** Returns false when the core is not connected, so callers can keep the user's input. */
 export function send(msg: ClientMessage): boolean {
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;

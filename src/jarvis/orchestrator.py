@@ -23,6 +23,7 @@ from .protocol import msg
 from .providers import Completion, ProviderError, Router, TextDelta, ToolCall
 from .providers.router import Role, Route
 from .store import Store
+from .tools import relevance
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ its ref with ui_click / ui_type. Take a new snapshot after the screen changes; r
 there themselves; never type passwords, one-time codes or card numbers.
 - For email use the email_* tools; for anything they cannot do, use the webmail site in the browser.
 - Tools named mcp__<server>__<tool> come from servers the user connected; use them when they fit.
+- Only the tools likely to be needed are listed. If none fits, call tool_search before saying something cannot be done; what it finds can be called on the next step.
 - When a request is clear and low-risk, act; do not ask for permission in chat. The system itself asks the \
 user to approve consequential actions, so never ask twice.
 - You know the user's location from the context above. For weather, use it directly without asking.
@@ -202,7 +204,7 @@ class Orchestrator:
         name = "Jarvis"
         try:
             from . import location
-            loc = location.display()
+            loc = location.cached_display()  # never waits on the network: a stale place is refreshed in the background
             if loc:
                 ctx += f" User location: {loc}."
         except Exception:
@@ -233,11 +235,12 @@ class Orchestrator:
         """Run a goal in the background without full UI integration. Returns the final text."""
         settings = await self._db(self.store.get_settings)
         messages: list[dict[str, Any]] = [{"role": "user", "content": text}]
-        schemas = tools.schemas()
+        offered = relevance.select(text, messages, str(settings.get("tool_selection", "auto")))
         system = self._system_prompt(text)
         final_text = ""
+        tainted = False
         for step in range(max_steps):
-            completion, route = await self._model_turn_headless(system, messages, schemas)
+            completion, route = await self._model_turn_headless(system, messages, tools.schemas(offered))
             assistant: dict[str, Any] = {"role": "assistant", "content": completion.text}
             if completion.tool_calls:
                 assistant["tool_calls"] = [{"id": c.id, "name": c.name, "args": c.args} for c in completion.tool_calls]
@@ -246,14 +249,24 @@ class Orchestrator:
             if not completion.tool_calls:
                 break
             for call in completion.tool_calls:
+                offered |= _widen(call)
                 tool = tools.REGISTRY.get(call.name)
                 if tool is None:
                     messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "is_error": True,
                                      "content": json.dumps({"error": f"Unknown tool {call.name}."})})
                     continue
                 try:
-                    args = tool.args_type(**call.args)
-                    result = await tool.fn(args)
+                    args = tool.validate(call.args)
+                    tier, reason = tool.classify_call(args)
+                    # Nobody is watching a background run, so anything that would ask for approval is refused
+                    # here. Output of tools that read outside content counts as tainted, as in a normal run.
+                    verdict = decide(tool.name, tier, reason, tainted=tainted, session_grants=set(),
+                                     autonomy=str(settings.get("autonomy", "guarded")), sensitive=tool.sensitive)
+                    if verdict.action != "allow":
+                        raise tools.ToolError("This action needs the user's approval, which a background run "
+                                              "cannot ask for. Report what you would have done instead.")
+                    result = await asyncio.wait_for(tool.handler(args), timeout=TOOL_TIMEOUT_S)
+                    tainted = tainted or tool.taints
                     messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "is_error": False,
                                      "content": json.dumps(result, default=str, ensure_ascii=False)[:8000]})
                 except Exception as exc:
@@ -295,11 +308,8 @@ class Orchestrator:
                     result = await asyncio.wait_for(tool.handler(args), timeout=TOOL_TIMEOUT_S)
                     reply = fp.spoken
                     if isinstance(result, dict):
-                        if "current" in result:
-                            c = result["current"]
-                            reply = (f"It's {c.get('condition', '')} in {result.get('location', 'your area')}, "
-                                     f"{c.get('temperature', '')}. Feels like {c.get('feels_like', '')}. "
-                                     f"Wind {c.get('wind', '')}.")
+                        if result.get("summary") or result.get("spoken"):
+                            reply = str(result.get("summary") or result.get("spoken"))
                         elif "stdout" in result:
                             reply = result["stdout"].strip() or fp.spoken
                         elif "level" in result:
@@ -315,8 +325,8 @@ class Orchestrator:
 
         history = await self._db(self.store.get_messages, run.conversation_id, HISTORY_WINDOW)
         messages = _trim_to_valid(history)
-        schemas = tools.schemas()
-        system = self._system_prompt(text)
+        offered = relevance.select(text, messages, str(settings.get("tool_selection", "auto")))
+        system = await asyncio.to_thread(self._system_prompt, text)  # reads settings, memory and skills from disk
         max_steps = int(settings.get("max_steps", 25))
 
         simple = is_simple_request(text)
@@ -326,7 +336,8 @@ class Orchestrator:
             role: Role = "fast" if simple and step < 2 else "smart"
             # After a denial the model gets one more turn without tools, so it reports back instead of
             # trying other ways to do what the user just refused.
-            completion, route = await self._model_turn(run, system, messages, [] if run.denied else schemas, role)
+            completion, route = await self._model_turn(run, system, messages,
+                                                       [] if run.denied else tools.schemas(offered), role)
             assistant: dict[str, Any] = {"role": "assistant", "content": completion.text}
             if completion.tool_calls:
                 assistant["tool_calls"] = [{"id": c.id, "name": c.name, "args": c.args} for c in completion.tool_calls]
@@ -345,6 +356,7 @@ class Orchestrator:
                 return
 
             for call in completion.tool_calls:
+                offered |= _widen(call)
                 result = await self._execute(run, call)
                 messages.append(result)
                 await self._db(self.store.add_message, run.conversation_id, result)
@@ -525,6 +537,13 @@ class Orchestrator:
 _COMPLEX = re.compile(
     r"(?i)\b(and then|after that|then|why|explain|analy[sz]e|compare|summari[sz]e|write|draft|plan|debug|fix|"
     r"review|research|step by step|figure out|investigate|refactor|how (do|can|would|should))\b")
+
+
+def _widen(call: ToolCall) -> set[str]:
+    """Tools to add to the offered set after a call: what tool_search found, and the siblings of a tool in use."""
+    if call.name == "tool_search":
+        return relevance.after_search(str((call.args or {}).get("query", "")))
+    return relevance.with_family({call.name}) if call.name in tools.REGISTRY else set()
 
 
 def is_simple_request(text: str) -> bool:

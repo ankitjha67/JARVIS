@@ -57,7 +57,12 @@ from .protocol import msg
 from .providers import Router
 from .providers.base import Completion
 from .store import Store, now_iso
+from . import channels, desk, health, location, maps
+from . import phone as phone_mod
+from .errors import ToolError
 from .tools import browser as browser_tools
+from .tools import (digital_human_tools, inbox_tools, situation_tools, todo_tools, voice_memo_tools,
+                    weather_tools)
 from .tools import context as tool_context
 from .tools.registry import REGISTRY
 from .wake import WakeListener
@@ -67,7 +72,7 @@ log = logging.getLogger(__name__)
 HOTKEYS = host.HOTKEYS
 _SETTINGS_KEYS = {"onboarding_complete", "assistant_name", "privacy_mode", "routing", "models", "voice",
                   "max_steps", "autonomy", "email", "mcp_servers", "custom_providers", "integrations",
-                  "theme", "persona", "response_style", "background"}
+                  "theme", "persona", "response_style", "background", "tool_selection", "location", "desk", "phone"}
 
 
 def allowed_origins(port: int = PORT) -> set[str]:
@@ -217,12 +222,39 @@ def validate_settings_patch(patch: dict[str, Any]) -> dict[str, Any]:
                                                                    "screen_history"}:
                 raise ValueError("invalid integrations settings")
         elif key == "background":
-            if not isinstance(value, dict) or not set(value) <= {"keep_running", "start_at_login"} or not all(
+            if not isinstance(value, dict) or not set(value) <= {"keep_running", "start_at_login",
+                                                                 "wake_when_closed"} or not all(
                     isinstance(v, bool) for v in value.values()):
                 raise ValueError("background settings must be true or false")
         elif key == "max_steps":
             if not (isinstance(value, int) and 1 <= value <= 40):
                 raise ValueError("max_steps must be 1–40")
+        elif key == "phone":
+            if not isinstance(value, dict) or not set(value) <= {"lan_enabled", "port"}:
+                raise ValueError("invalid phone settings")
+            if "lan_enabled" in value and not isinstance(value["lan_enabled"], bool):
+                raise ValueError("phone.lan_enabled must be true or false")
+            if "port" in value and not (isinstance(value["port"], int) and not isinstance(value["port"], bool)
+                                        and 1024 <= value["port"] <= 65535 and value["port"] != PORT):
+                raise ValueError("phone.port must be between 1024 and 65535 and differ from the core's port")
+        elif key == "desk":
+            if not isinstance(value, dict) or not set(value) <= {"auto_todos"} or not all(
+                    isinstance(v, bool) for v in value.values()):
+                raise ValueError("desk settings must be true or false")
+        elif key == "tool_selection":
+            if value not in ("auto", "all"):
+                raise ValueError("tool_selection must be auto or all")
+        elif key == "location":
+            if not isinstance(value, dict) or not set(value) <= {"city", "region", "country", "lat", "lon", "timezone"}:
+                raise ValueError("location must be a place with city, lat and lon (or empty to detect it)")
+            if value:
+                try:
+                    lat, lon = float(value["lat"]), float(value["lon"])
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ValueError("location needs a city, a latitude and a longitude") from exc
+                if not (isinstance(value.get("city"), str) and 1 <= len(value["city"].strip()) <= 80
+                        and -90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError("location needs a city name and valid coordinates")
         elif key == "theme":
             if value not in ("ion", "holographic", "sovereign"):
                 raise ValueError("theme must be ion, holographic or sovereign")
@@ -304,6 +336,10 @@ class Hub:
         self.wake.on_level = self._on_level
         self.window_control = window_control
         self.can_background = False  # set by the entry point once the notification-area icon is up
+        self._desk_pending = False  # a Desk refresh is already scheduled
+        self.phone = phone_mod.PhoneServer(self, ask=self.ask_text)  # listens only while the user has it on
+        self._pairing_code = ""  # shown in the HUD while a phone is being paired; never stored
+        self._reply_capture: tuple[list[str], asyncio.Event] | None = None  # see ask_text
         # A hub given its own store (tests) must not write faults into the real data folder.
         self.faults = faults or selfheal.FaultLog(None if store is None else Path(tempfile.mkdtemp()) / "faults.json")
         self.faults.on_change = lambda: self.call_soon(self.broadcast_selfheal)
@@ -316,11 +352,18 @@ class Hub:
     async def start(self) -> None:
         self.loop = asyncio.get_running_loop()
         self._tasks = [asyncio.create_task(self._telemetry_loop()), asyncio.create_task(self._probe_loop()),
-                       asyncio.create_task(self._heal_loop())]
+                       asyncio.create_task(self._heal_loop()), asyncio.create_task(self._desk_loop())]
         logging.getLogger().addHandler(self._fault_handler)
         settings = await asyncio.to_thread(self.store.get_settings)
         await self.mcp.sync(settings.get("mcp_servers") or {})
         self._apply_wake(settings)
+        location.set_override(settings.get("location") or None)
+        try:
+            await self.phone.apply(settings)
+        except Exception:
+            log.exception("the phone server could not be started")
+        location.cached()  # start finding the place now, so the first request does not wait for it
+        voice_memo_tools.recorder.on_limit = lambda: self.call_soon(self._memo_limit)
 
         self.clipboard.start()
         self.timers.start()
@@ -394,37 +437,50 @@ class Hub:
                 log.warning("Telegram bot init failed", exc_info=True)
 
     async def _on_telegram(self, text: str, chat_id: str) -> str:
-        reply_parts: list[str] = []
-        done_event = asyncio.Event()
-        capture_id = id(done_event)
+        try:  # what arrives on Telegram also shows in the unified inbox
+            inbox_tools.upsert("telegram", f"Telegram {chat_id}", text[:80], text, read=True)
+            self.desk_changed()
+        except Exception:
+            log.debug("could not file a Telegram message in the inbox", exc_info=True)
+        return await self.ask_text(text)
 
-        self._telegram_captures = getattr(self, "_telegram_captures", {})
-        self._telegram_captures[capture_id] = (reply_parts, done_event)
+    async def ask_text(self, text: str) -> str:
+        """Run a request that arrived from outside the HUD (Telegram, a paired phone) and return the reply as text.
 
-        _original_broadcast = Hub.broadcast
-
-        async def _intercept_broadcast(hub_self: Any, message: dict[str, Any]) -> None:
-            for cap_id, (parts, evt) in list(getattr(hub_self, "_telegram_captures", {}).items()):
-                kind = message.get("type")
-                if kind == "assistant.delta":
-                    parts.append(str(message.get("text", "")))
-                elif kind in ("assistant.done", "error"):
-                    if kind == "error":
-                        parts.append(f"Error: {message.get('message', 'unknown')}")
-                    evt.set()
-            await _original_broadcast(hub_self, message)
-
-        self.broadcast = lambda message: _intercept_broadcast(self, message)  # type: ignore[assignment]
+        Nothing can be approved from there: when an action needs approval the reply says it is waiting on the
+        computer, where the usual approval card is shown.
+        """
+        if self.orchestrator.busy:
+            return "Jarvis is still working on the previous request. Try again in a moment."
+        parts: list[str] = []
+        done = asyncio.Event()
+        self._reply_capture = (parts, done)
         try:
             await self.orchestrator.submit(text)
-            await asyncio.wait_for(done_event.wait(), timeout=120)
-        except asyncio.TimeoutError:
-            reply_parts.append("(timed out)")
+            await asyncio.wait_for(done.wait(), timeout=120)
+        except TimeoutError:
+            parts.append("\n(Still working after two minutes; the answer will be on the computer.)")
         finally:
-            self._telegram_captures.pop(capture_id, None)
-            if not self._telegram_captures:
-                self.broadcast = _original_broadcast.__get__(self, Hub)  # type: ignore[assignment]
-        return "".join(reply_parts) or "Done."
+            self._reply_capture = None
+        return "".join(parts).strip() or "Done."
+
+    def _capture_reply(self, message: dict[str, Any]) -> None:
+        """Collect the text of the run started by `ask_text` (the orchestrator reports through `broadcast`)."""
+        capture = self._reply_capture
+        if capture is None:
+            return
+        parts, done = capture
+        kind = message.get("type")
+        if kind == "assistant.delta":
+            parts.append(str(message.get("text", "")))
+        elif kind == "approval.request":
+            parts.append("\n[This needs your approval on the computer: " + str(message.get("summary", ""))[:160] + "]")
+            done.set()
+        elif kind == "error":
+            parts.append(f"Error: {message.get('message', 'unknown')}")
+            done.set()
+        elif kind == "assistant.done" and not message.get("has_tools"):
+            done.set()
 
     async def stop(self) -> None:
         await self.orchestrator.cancel("Jarvis is shutting down.")
@@ -442,6 +498,10 @@ class Hub:
         self.bg_engine.close()
         self.scheduler.close()
         await asyncio.to_thread(self.wake.stop)
+        try:
+            await self.phone.stop()
+        except Exception:
+            log.debug("stopping the phone server failed", exc_info=True)
         await self.mcp.aclose()
         await browser_tools.shutdown()
         await self.router.aclose()
@@ -468,6 +528,7 @@ class Hub:
 
     async def broadcast(self, message: dict[str, Any]) -> None:
         self._track_reply(message)
+        self._capture_reply(message)
         if not self.clients:
             return
         data = json.dumps(message, default=str, ensure_ascii=False)
@@ -498,6 +559,217 @@ class Hub:
         while True:
             await self.refresh_providers()
             await asyncio.sleep(30.0)
+
+    # -- Desk, weather and avatar ---------------------------------------------------------------------
+
+    def publish_weather(self, report: dict[str, Any]) -> None:
+        """A tool fetched a weather report: show it in the weather panel too. Any thread."""
+        self.call_soon(lambda: self.broadcast(msg("weather", report=report, error="")))
+
+    def show_card(self, card: str, tab: str = "") -> None:
+        """Bring a Desk card (or the Weather view) forward in the HUD. Any thread."""
+        if self.summon:
+            self.summon()
+        self.call_soon(lambda: self.broadcast(msg("desk.show", card=card, tab=tab)))
+
+    async def connections(self) -> dict[str, Any]:
+        """What is connected and what each missing piece needs: wearables, map providers, channels, calendars, phones."""
+        from .tools import calendar_tools
+
+        summary = await asyncio.to_thread(health.summary, 1)
+        phone = self.phone.status()
+        if not phone["pairing"].get("active"):
+            self._pairing_code = ""
+        elif self._pairing_code:
+            phone = {**phone, "pairing": {**phone["pairing"], "code": self._pairing_code}}
+        from . import call_providers, news_sources, weather_providers
+
+        def rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            """One shape for every provider list: what it is, whether its key is stored, and what it still needs."""
+            out = []
+            for r in items:
+                names = r.get("key_names") or r.get("keys") or ([r["key_name"]] if r.get("key_name") else [])
+                if isinstance(names, dict):  # {key name: stored?}
+                    names = list(names)
+                out.append({"id": r["id"], "label": r["label"], "kind": r.get("kind", ""),
+                            "configured": bool(r.get("configured")), "verified": bool(r.get("verified")),
+                            "regions": sorted(r["regions"]) if isinstance(r.get("regions"), (set, frozenset, list, tuple))
+                            else [str(r.get("regions") or "global")],
+                            "keys": [str(n) for n in names], "help": str(r.get("key_help") or ""),
+                            "note": str(r.get("note") or ""), "error": str(r.get("error") or "")})
+            return out
+
+        country = await asyncio.to_thread(maps.user_country)
+        providers = {"weather": rows(await asyncio.to_thread(weather_providers.status)),
+                     "news": rows(await asyncio.to_thread(news_sources.status, country or "")),
+                     "calls": rows(await asyncio.to_thread(call_providers.status))}
+        return {"providers": providers, "country": country or "",
+                "health": summary.get("sources", []), "maps": await asyncio.to_thread(maps.status),
+                "channels": await asyncio.to_thread(channels.connectors),
+                "calendar": await asyncio.to_thread(calendar_tools.status), "phone": phone,
+                "health_push_help": health.push_help()}
+
+    async def _send_connections(self, ws: WebSocket | None = None) -> None:
+        payload = json.dumps(msg("connections", **await self.connections()), default=str)
+        if ws is not None:
+            await ws.send_text(payload)
+        else:
+            for client in list(self.clients):
+                try:
+                    await client.send_text(payload)
+                except (WebSocketDisconnect, RuntimeError, OSError):
+                    self.clients.discard(client)
+
+    async def _phone_action(self, ws: WebSocket, m: Any) -> None:
+        extra: dict[str, Any] = {}
+        try:
+            if m.action in ("enable", "disable"):
+                settings = await asyncio.to_thread(self.store.update_settings, validate_settings_patch(
+                    {"phone": {"lan_enabled": m.action == "enable"}}))
+                await self.phone.apply(settings)
+                await self.broadcast(msg("settings", settings=settings))
+                if m.action == "disable":
+                    self._pairing_code = ""
+            elif m.action == "pair":
+                self._pairing_code = str(self.phone.begin_pairing()["code"])
+            elif m.action == "cancel_pairing":
+                self.phone.state.cancel_pairing()
+                self._pairing_code = ""
+            elif m.action == "revoke":
+                self.phone.revoke(m.id)
+            elif m.action == "revoke_all":
+                self.phone.revoke_all()
+            elif m.action == "push_token":
+                made = self.phone.create_push_token("Health push")
+                extra["push_token"] = {"token": made["token"], "url": made.get("url", ""), "name": made.get("name", "")}
+        except ToolError as exc:
+            await ws.send_text(json.dumps(msg("error", message=str(exc), code="phone")))
+        # The new token goes only to the window that asked for it, once.
+        await ws.send_text(json.dumps(msg("connections", **await self.connections(), **extra), default=str))
+
+    async def _health_action(self, ws: WebSocket, m: Any) -> None:
+        try:
+            if m.action == "import":
+                result = await asyncio.to_thread(health.import_path, m.path.strip().strip('"'))
+                await ws.send_text(json.dumps(msg("notice", level="info", message=(
+                    f"Health import: {result.get('rows', result.get('imported', 0))} readings"
+                    f"{' from ' + str(result['format']) if result.get('format') else ''}.")), default=str))
+            else:
+                results = await health.sync_all(7)
+                failed = [f"{r.get('id', r.get('source', ''))}: {r['error']}" for r in results if r.get("error")]
+                await ws.send_text(json.dumps(msg("notice", level="warn" if failed else "info", message=(
+                    "Health sync: " + ("; ".join(failed)[:300] if failed else
+                                       f"{len(results)} source{'s' if len(results) != 1 else ''} checked.")))))
+        except ToolError as exc:
+            await ws.send_text(json.dumps(msg("error", message=str(exc), code="health")))
+        self.desk_changed()
+        await self._send_connections(ws)
+
+    def publish_traffic(self, report: dict[str, Any]) -> None:
+        """A tool fetched a traffic report: the Desk's traffic card should show it."""
+        self.desk_changed()
+
+    def publish_avatar(self, state: dict[str, Any]) -> None:
+        self.call_soon(lambda: self.broadcast(msg("avatar", **state)))
+
+    def desk_changed(self) -> None:
+        """Something a Desk card shows has changed. Refreshes are batched: many changes, one snapshot."""
+        if self._desk_pending or not self.clients:
+            return
+        self._desk_pending = True
+        self.call_soon(self._send_desk)
+
+    async def _send_desk(self, fresh: bool = False) -> None:
+        await asyncio.sleep(0.3)
+        self._desk_pending = False
+        try:
+            await self.broadcast(msg("desk", **await desk.snapshot(self, fresh=fresh)))
+        except Exception:
+            log.exception("building the Desk failed")
+
+    async def _memo_limit(self) -> None:
+        try:
+            memo = await voice_memo_tools.finish_recording()
+            await self.broadcast(msg("notice", level="info",
+                                     message=f"Voice memo stopped at the 30-minute limit and saved: {memo['title']}"))
+        except Exception:
+            log.exception("saving a memo at the length limit failed")
+        self.desk_changed()
+
+    async def _desk_loop(self) -> None:
+        """Once a minute: announce to-dos that fall due, read feeds whose interval has passed, pull new mail."""
+        minute = 0
+        while True:
+            await asyncio.sleep(60.0)
+            minute += 1
+            try:
+                changed = False
+                for item in await asyncio.to_thread(todo_tools.take_due):
+                    changed = True
+                    await self.broadcast(msg("notice", level="info", message=f"To-do due now: {item['title']}"))
+                    if not self.clients or self._ui_speaks:
+                        self._say(f"Reminder: {item['title']}")
+                if await asyncio.to_thread(situation_tools.due_feeds):
+                    result = await asyncio.to_thread(situation_tools.refresh, True)
+                    changed = changed or result["new_items"] > 0
+                    for alert in result["alerts"]:
+                        await self.broadcast(msg("notice", level="warn", message=(
+                            f"Alert “{alert['alert']}”: {alert['matches']} matching item"
+                            f"{'s' if alert['matches'] != 1 else ''} — {alert['headlines'][0][:140]}")))
+                if minute % 5 == 0:
+                    settings = await asyncio.to_thread(self.store.get_settings)
+                    mail = settings.get("email") or {}
+                    if mail.get("address") and mail.get("imap_host") and await asyncio.to_thread(secrets.has_key, "email"):
+                        synced = await inbox_tools.sync_all()
+                        new = sum(r.get("new", 0) for r in synced["results"])
+                        if new:
+                            changed = True
+                            await self.broadcast(msg("notice", level="info",
+                                                     message=f"{new} new message{'s' if new != 1 else ''} in the inbox."))
+                if changed:
+                    self.desk_changed()
+            except Exception:
+                log.exception("desk loop tick failed")
+
+    async def _desk_action(self, ws: WebSocket, m: Any) -> None:
+        try:
+            if m.action == "todo_done":
+                todo_tools.complete(m.id)
+            elif m.action == "todo_add":
+                title, _, due = m.text.partition("@")  # "Call the bank @ tomorrow 10am"
+                if not title.strip():
+                    raise ToolError("Type what needs doing.")
+                todo_tools.add(title, due, source="user")
+            elif m.action in ("inbox_read", "inbox_archive"):
+                inbox_tools.mark(m.id, "read" if m.action == "inbox_read" else "archive")
+            elif m.action == "inbox_sync":
+                failed = [r["error"] for r in (await inbox_tools.sync_all())["results"] if not r["ok"]]
+                if failed:
+                    raise ToolError(failed[0])
+            elif m.action == "feeds_refresh":
+                await asyncio.to_thread(situation_tools.refresh)
+            elif m.action == "feeds_add_local":
+                loc = await asyncio.to_thread(location.get)
+                added = 0
+                for preset in situation_tools.presets(loc.get("city", ""), "")[:3]:
+                    try:
+                        feed = await asyncio.to_thread(situation_tools.add_feed, preset["name"], "rss", preset["url"],
+                                                       preset["interval_minutes"], preset["tags"])
+                        await asyncio.to_thread(situation_tools.poll_feed, feed)
+                        added += 1
+                    except ToolError:
+                        continue  # already followed, or unreachable right now
+                if not added:
+                    raise ToolError("No new feed could be added. Check the connection and try again.")
+            elif m.action == "memo_start":
+                await asyncio.to_thread(voice_memo_tools.recorder.start, m.text)
+            elif m.action == "memo_stop":
+                await voice_memo_tools.finish_recording(m.text)
+            elif m.action == "memo_delete":
+                voice_memo_tools.delete_memo(m.id)
+        except ToolError as exc:
+            await ws.send_text(json.dumps(msg("error", message=str(exc), code="desk")))
+        await ws.send_text(json.dumps(msg("desk", **await desk.snapshot(self)), default=str))
 
     async def refresh_providers(self, retest: bool = False) -> None:
         statuses = await self.router.probe(retest=retest)
@@ -768,6 +1040,7 @@ class Hub:
             hotkeys=HOTKEYS, busy=self.orchestrator.busy,
             has_window=self.window_control is not None, can_background=self.can_background,
             integrations=await self.integrations(),
+            avatar=await asyncio.to_thread(digital_human_tools.current_state),
         )
 
     # -- message dispatch -----------------------------------------------------------------------
@@ -814,9 +1087,15 @@ class Hub:
                 except ValueError as exc:
                     await ws.send_text(json.dumps(msg("error", message=f"Setting rejected: {exc}", code="settings")))
                     return
-                if "start_at_login" in (patch.get("background") or {}):
+                bg_patch, voice_patch = patch.get("background") or {}, patch.get("voice") or {}
+                # What starts at sign-in follows three switches: the app itself, or else the small wake listener.
+                if "start_at_login" in bg_patch or (self.can_background and (
+                        "wake_when_closed" in bg_patch or "wake_word" in voice_patch)):
                     try:
-                        await asyncio.to_thread(tray.set_start_at_login, patch["background"]["start_at_login"])
+                        current = await asyncio.to_thread(self.store.get_settings)
+                        merged = {"background": {**(current.get("background") or {}), **bg_patch},
+                                  "voice": {**(current.get("voice") or {}), **voice_patch}}
+                        await asyncio.to_thread(tray.set_login_entry, tray.login_mode_for(merged))
                     except OSError as exc:
                         await ws.send_text(json.dumps(msg(
                             "error", message=f"Could not change the sign-in entry: {exc}", code="settings")))
@@ -840,6 +1119,12 @@ class Hub:
                     await self.refresh_providers()
                 if "voice" in patch:
                     self._apply_wake(settings)
+                if "phone" in patch:
+                    await self.phone.apply(settings)
+                    await self._send_connections()
+                if "location" in patch:
+                    location.set_override(settings.get("location") or None)
+                    self.desk_changed()
                 if {"mcp_servers", "email", "voice"} & patch.keys():
                     await self.broadcast_integrations()
             case protocol.SecretSet():
@@ -864,6 +1149,24 @@ class Hub:
                     await self.refresh_providers()
                 else:
                     await self.broadcast_integrations()
+            case protocol.WeatherGet():
+                try:
+                    report = await weather_tools.fetch_report(m.location.strip(), m.units, fresh=m.fresh)
+                    await ws.send_text(json.dumps(msg("weather", report=report, error=""), default=str))
+                except ToolError as exc:
+                    await ws.send_text(json.dumps(msg("weather", report=None, error=str(exc))))
+            case protocol.DeskGet():
+                if m.fresh:
+                    await inbox_tools.sync_all()
+                await ws.send_text(json.dumps(msg("desk", **await desk.snapshot(self, fresh=m.fresh)), default=str))
+            case protocol.DeskAction():
+                await self._desk_action(ws, m)
+            case protocol.ConnectionsGet():
+                await self._send_connections(ws)
+            case protocol.HealthAction():
+                await self._health_action(ws, m)
+            case protocol.PhoneAction():
+                await self._phone_action(ws, m)
             case protocol.ProvidersRefresh():
                 await self.refresh_providers(retest=m.retest)
             case protocol.AuditQuery():
@@ -949,6 +1252,29 @@ def create_app(hub: Hub, port: int = PORT) -> FastAPI:
         if host not in allowed_hosts(port):
             return JSONResponse({"error": "forbidden"}, status_code=403)
         return JSONResponse({"token": hub.token, "version": __version__, "ws": f"ws://127.0.0.1:{port}/ws"})
+
+    @app.get("/api/map/tile/{layer}/{z}/{x}/{y}")
+    async def map_tile(layer: str, z: int, x: int, y: int, request: Request) -> Response:
+        """Map tiles for the HUD, fetched by the core so provider keys never reach the display."""
+        host = request.headers.get("host", "")
+        auth = request.headers.get("authorization", "")
+        if host not in allowed_hosts(port) or not hmac.compare_digest(
+            auth.encode(), f"Bearer {hub.token}".encode(),
+        ):
+            return Response(status_code=403)
+        if layer not in ("base", "traffic"):
+            return Response(status_code=404)
+        try:
+            body, content_type, _provider = await maps.fetch_tile(z, x, y, layer)
+        except ToolError:
+            return Response(status_code=404)
+        except Exception:  # noqa: BLE001 - a missing tile must never take the core down
+            log.debug("map tile failed", exc_info=True)
+            return Response(status_code=502)
+        if content_type not in ("image/png", "image/jpeg", "image/webp"):
+            return Response(status_code=502)
+        return Response(body, media_type=content_type,
+                        headers={"Cache-Control": "private, max-age=120", "X-Content-Type-Options": "nosniff"})
 
     @app.get(mcp_oauth.CALLBACK_PATH)
     async def mcp_sign_in_done(request: Request) -> HTMLResponse:

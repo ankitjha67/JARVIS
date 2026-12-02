@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import type {
+  AvatarState, Connections, DeskSnapshot, WeatherReport,
   AgentState, ApprovalRequest, AuditItem, CalibrationItem, Fault, Integrations, ProviderStatus, Recovery, RunPage, ServerMessage, Settings, Telemetry, Tier, ToolStatus, VoiceTraining,
 } from './protocol';
 
-export type View = 'console' | 'audit' | 'repair' | 'settings' | 'runs';
+export type View = 'console' | 'desk' | 'weather' | 'audit' | 'repair' | 'settings' | 'runs';
 export type Conn = 'connecting' | 'online' | 'offline' | 'rejected';
 
 export type TranscriptItem =
@@ -76,6 +77,12 @@ export interface HudState {
   // A spoken request in progress: Jarvis heard its name and is listening until the user finishes.
   voice: { active: boolean; text: string; level: number; levels: number[]; startedAt: number; windowS: number };
   voiceCommand: { id: number; text: string } | null; // spoken after the wake word; the command bar sends it
+  weather: { report: WeatherReport | null; error: string; loading: boolean };
+  desk: DeskSnapshot | null;
+  deskShow: { card: string; tab: string; tick: number } | null; // a card Jarvis was asked to bring forward
+  connections: Connections | null;
+  avatar: AvatarState | null; // how tools have asked the Core to look; null = the default look
+  setWeatherLoading: () => void;
   setView: (v: View) => void;
   setConn: (c: Conn, attempt?: number) => void;
   setAuditLoading: () => void;
@@ -117,7 +124,7 @@ export function reduce(s: HudState, m: ServerMessage): Partial<HudState> {
     case 'ready':
       return {
         version: m.version, hasWindow: m.has_window, canBackground: !!m.can_background, hotkeys: m.hotkeys, agent: m.state, busy: m.busy,
-        settings: m.settings, providers: m.providers, approvals: m.approvals, integrations: m.integrations,
+        settings: m.settings, providers: m.providers, approvals: m.approvals, integrations: m.integrations, avatar: m.avatar ?? null,
         events: log({ ...s, events: providerEvents(s, m.providers) }, 'ok', `core link established · v${m.version}`),
         transcript: m.history.map((h) =>
           h.role === 'user'
@@ -256,6 +263,22 @@ export function reduce(s: HudState, m: ServerMessage): Partial<HudState> {
       return { training: t.state === 'cancelled' ? null : t,
         events: t.state === 'done' ? log(s, 'ok', `voice training complete · ${Math.round((t.result?.after ?? 0) * 100)}% understood`) : s.events };
     }
+    case 'weather':
+      return { weather: { report: m.report ?? s.weather.report, error: m.error, loading: false } };
+    case 'desk': {
+      const { type: _type, ...snapshot } = m;
+      return { desk: snapshot, weather: snapshot.weather.report && !s.weather.report ? { report: snapshot.weather.report, error: '', loading: false } : s.weather };
+    }
+    case 'desk.show':
+      return { deskShow: { card: m.card, tab: m.tab, tick: (s.deskShow?.tick ?? 0) + 1 }, view: m.card === 'weather' ? 'weather' : 'desk' };
+    case 'connections': {
+      const { type: _type, ...rest } = m;
+      return { connections: rest };
+    }
+    case 'avatar': {
+      const { type: _type, ...state } = m;
+      return { avatar: state };
+    }
     case 'selfheal':
       return { selfheal: { faults: m.faults, repairs: m.repairs } };
     case 'wake.calibration':
@@ -316,6 +339,11 @@ export const initialState = {
   route: null,
   integrations: null,
   voiceCommand: null,
+  weather: { report: null as WeatherReport | null, error: '', loading: false },
+  desk: null as DeskSnapshot | null,
+  deskShow: null as { card: string; tab: string; tick: number } | null,
+  connections: null as Connections | null,
+  avatar: null as AvatarState | null,
   calibration: { state: 'idle' as const, items: [] as CalibrationItem[] },
   selfheal: { faults: [] as Fault[], repairs: [] as Recovery[] },
   training: null,
@@ -331,5 +359,6 @@ export const useHud = create<HudState>((set) => ({
       : conn === 'offline' ? log(s, 'error', 'core link lost · reconnecting') : s.events,
   })),
   setAuditLoading: () => set((s) => ({ audit: { ...s.audit, loading: true } })),
+  setWeatherLoading: () => set((s) => ({ weather: { ...s.weather, loading: true } })),
   apply: (m) => set((s) => reduce(s, m)),
 }));

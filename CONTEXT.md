@@ -2,7 +2,7 @@
 
 Living state of the project: what the machine is, what was decided and why, how to run it, and what is done. Read this first in any new session; update it at the end of every session. Product intent lives in [PRD.md](PRD.md).
 
-**Last updated:** 2026-11-24
+**Last updated:** 2026-12-02
 
 ---
 
@@ -124,6 +124,58 @@ See the end of this file — section 9 is rewritten each session.
 Maintained in section 9.
 
 ## 9. Session log
+
+### 2026-12-02 (evening) — 1.5.0: provider layers, fuller Desk, phone, installers
+
+**Done**
+- Provider layers, each with `status()` rows for the Connections card and country-aware `order_for`: `maps.py`, `weather_providers.py`, `health.py`, `channels.py`, `news_sources.py`, `call_providers.py`; `tools/calendar_tools.py` (ICS parser without extra dependencies; no time-zone database is installed, so it reads zone rules from the feed).
+- Desk: `desk.snapshot` now also carries `waiting`, `traffic`, `calendar`, `health` (from `health.summary`), todos with `noticed_in`; `desk.notice` creates the self-noticed to-dos (keys remembered in `data/noticed.json`).
+- Gateway: `connections.get` / `phone.action` / `health.action` messages, `Hub.connections()`, `Hub.ask_text` (shared by Telegram and the phone page), `Hub.show_card`, map tile route, `PhoneServer` started from the `phone` setting.
+- HUD: `Desk.tsx` rewritten (cards, glance rail, ask box, Connections), `Traffic.tsx` (canvas map over proxied tiles), Weather view shows all AQI scales and the reading's source.
+- Release: version 1.5.0 in `pyproject.toml` and `jarvis/__init__.py`; `install/` scripts; `release.yml`; README rewritten with providers by category, tested hardware and new screenshots (taken by a Playwright script against a throwaway `JARVIS_DATA_DIR`).
+
+**Known gaps**
+- Most keyed connectors carry `verified=False`: written from documentation, never run with a real key or account.
+- `GET /api/pair` (used by the Android app over `adb reverse`) returns the control token to any local caller without authentication. Left as it was; worth replacing with the phone module's pairing.
+- The acoustic test of the after-quit listener was inconclusive on this machine (speaker output barely reached the microphone); launch, step-aside and hand-over were verified by calling the listener's own launch path.
+- Ruff style findings remain in `health.py` and `maps.py`.
+- Not built: 3D situational map, hand-tracking viewer, holographic keyboard, watch app, transformer-internals view.
+
+### 2026-12-02 (later) — 1.4.0: tool selection, detailed weather, wake after quitting, real Desk
+
+**Done**
+- **Tool selection** (`tools/relevance.py`, `tools/registry.py`, `orchestrator.py`): keyword match of the request (and the last user turns) against tool names and descriptions, plus sibling tools, a core set and tools already used in the conversation; `tool_search` widens the set mid-run. Measured 27 k → 3.4–6.9 k tokens of schemas per call. Setting `tool_selection` (`auto` | `all`).
+- **Location** (`location.py`): `cached()` / `cached_display()` never touch the network (memory → `data/location.json` → background refresh); failed lookups are not retried for 5 minutes; `set_override` from the new `location` setting.
+- **Weather** (`tools/weather_tools.py`): `fetch_report` → `build_report` (pure, unit-tested) with `current`, `hourly`, `today` (midnight to midnight), `daily`, `air`, `advisories`, `summary`. 10-minute cache. HUD: `ui/src/Weather.tsx` (SVG charts). Protocol: `weather.get` → `weather`.
+- **Sentinel** (`sentinel.py`, `tray.py`, `__main__.py`): `--sentinel`, `--woke`, handoff file `data/wake_handoff.json`, named mutex and stop event, sign-in entry rule (app / sentinel / none).
+- **Desk** (`desk.py`, `ui/src/Desk.tsx`): `desk.snapshot(hub)` is the single source for the Desk view and `briefing_generate`. Protocol: `desk.get`, `desk.action` → `desk`. Hub `_desk_loop` (every minute: due to-dos, due feeds, alert rules; every 5 minutes: email sync) and `desk_changed()` (batched push).
+- **Stores**: `todo_tools` (`data/todos.json`), `inbox_tools` (`data/inbox.db`), `situation_tools` (`data/situation.db`; `check_url` refuses loopback, private and link-local hosts, also after redirects; 2 MB cap), `voice_memo_tools` (`data/voice_memos/*.wav|json`, 30-minute limit), `fitness_tools` (`data/fitness.json`), `dashboard_tools`.
+- **Avatar** (`tools/digital_human_tools.py`, `ui/src/Core.tsx`): state is sent in `ready` and on change (`avatar`); a mood shapes the Core only while idle or listening.
+- **Fix**: `Orchestrator.run_headless` used attributes that do not exist; it now validates, classifies and applies `policy.decide`, refusing what would ask.
+- Tests: `tests/test_desk.py` (52), `tests/test_sentinel.py`. Suite: 308 passed, 15 skipped.
+
+**Known gaps**
+- Spoken wake after a real quit, the sentinel's tray menu and the sign-in entry have not been tried by hand. The sentinel holds about 460 MB (Whisper + wake model).
+- Tool selection is keyword-based: a request that names nothing ("do the usual") gets only the core set and must use `tool_search`. Not yet measured against a live model for answer quality.
+- No wearable; Slack / Discord / WhatsApp / LINE have no sync of their own.
+- A to-do "noticed" by Jarvis in messages or weather is not created automatically; the `source` field exists for it.
+- Tests that start a Hub do a real IP-location lookup in the background.
+
+**Files touched:** `orchestrator.py`, `gateway.py`, `protocol.py`, `config.py`, `location.py`, `desk.py` (new), `sentinel.py` (new), `tray.py`, `__main__.py`, `fast_path.py`, `tools/{relevance,todo_tools}.py` (new), `tools/{registry,weather_tools,briefing_tools,inbox_tools,situation_tools,voice_memo_tools,fitness_tools,dashboard_tools,digital_human_tools,__init__}.py`, `ui/src/{Weather,Desk}.tsx` (new), `ui/src/{App,Core,Settings,store,protocol}.ts(x)`, `ui/src/styles.css`, `tests/test_desk.py`, `tests/test_sentinel.py` (new), `tests/test_background.py`, `PRD.md`, `CONTEXT.md`.
+
+### 2026-12-02 — Desk feature pack (briefing, inbox, situation room, dashboard, voice memos, avatar)
+
+**Done**
+- Compared the wanted feature set against all 59 existing tool modules (255 tools) and identified 6 capability gaps.
+- **`briefing_tools.py`** (3 tools): `briefing_generate` (structured multi-section morning briefing aggregating calendar, messages, weather, tasks, health, news into card-ready objects), `briefing_history` (list past briefings), `briefing_quick` (one-line status check).
+- **`inbox_tools.py`** (4 tools): `inbox_ingest` (add messages from any channel to unified inbox), `inbox_list` (filtered view across all channels), `inbox_mark` (read/unread/archive), `inbox_counts` (unread per channel). Supports email, Telegram, Slack, Discord, WhatsApp, SMS, LINE.
+- **`situation_tools.py`** (5 tools): `situation_feed_add` (register RSS/API/webhook/manual/scrape feeds), `situation_feed_list`, `situation_ingest` (push data items into feeds), `situation_briefing` (generate time-windowed briefing with severity breakdown), `situation_alert` (set alert thresholds).
+- **`dashboard_tools.py`** (4 tools): `dashboard_widget_add` (register widgets: stat, line/bar/pie chart, gauge, list, heatmap), `dashboard_push` (push data to widget with trend tracking), `dashboard_read` (read current state by tab), `dashboard_snapshot` (save timestamped dashboard state). 5-tab structure: Home/Life/Comms/Work/You.
+- **`voice_memo_tools.py`** (5 tools): `voice_memo_save` (save transcribed audio with metadata), `voice_memo_list`, `voice_memo_search` (full-text search with excerpts), `voice_memo_get`, `voice_memo_delete`.
+- **`digital_human_tools.py`** (6 tools): `avatar_state`, `avatar_mood` (9 moods with intensity), `avatar_pose` (8 poses), `avatar_form` (sphere/human transitions with configurable animation duration), `avatar_colorway` (tri-colour particle scheme), `avatar_particles` (count and animation speed).
+- Total registered tools: 283.
+
+**Files touched:** `tools/briefing_tools.py` (new), `tools/inbox_tools.py` (new), `tools/situation_tools.py` (new), `tools/dashboard_tools.py` (new), `tools/voice_memo_tools.py` (new), `tools/digital_human_tools.py` (new), `tools/__init__.py`, `PRD.md`, `CONTEXT.md`.
 
 ### 2026-12-01 — Business skill pack (WhatsApp, invoices, runbooks, knowledge base)
 

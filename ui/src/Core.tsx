@@ -20,21 +20,66 @@ const PROFILE: Record<Visual, { spin: number; radius: number; turb: number; glow
   offline: { spin: 0.03, radius: 0.78, turb: 0.0, glow: 0.3 },
 };
 
-const POINTS = 2200;
+const POINTS = 2200; // drawn by default; avatar_particles can ask for fewer or more, up to MAX_POINTS
+const MAX_POINTS = 6000;
 const TAU = Math.PI * 2;
 
 interface Cloud { x: Float32Array; y: Float32Array; z: Float32Array; r: Float32Array; phase: Float32Array }
 
+// The figure the sphere can morph into: the same particles, re-homed onto a standing body.
+const HEAD = 0, TORSO = 1, ARM_L = 2, ARM_R = 3, LEG_L = 4, LEG_R = 5;
+interface Figure { x: Float32Array; y: Float32Array; z: Float32Array; part: Uint8Array }
+const SHOULDER_R: [number, number] = [0.27, -0.52];
+const SHOULDER_L: [number, number] = [-0.27, -0.52];
+
+function buildFigure(): Figure {
+  const f: Figure = { x: new Float32Array(MAX_POINTS), y: new Float32Array(MAX_POINTS), z: new Float32Array(MAX_POINTS), part: new Uint8Array(MAX_POINTS) };
+  // A point near the surface of a unit ball (surface-weighted so limbs read as outlines of light).
+  const ball = (): [number, number, number] => {
+    const u = Math.random() * 2 - 1, th = Math.random() * TAU, r = Math.pow(Math.random(), 0.35), s = Math.sqrt(1 - u * u);
+    return [r * s * Math.cos(th), r * u, r * s * Math.sin(th)];
+  };
+  const limb = (i: number, ax: number, ay: number, bx: number, by: number, radius: number) => {
+    const u = Math.random(), [dx, dy, dz] = ball();
+    f.x[i] = ax + (bx - ax) * u + dx * radius; f.y[i] = ay + (by - ay) * u + dy * radius * 0.6; f.z[i] = dz * radius;
+  };
+  for (let i = 0; i < MAX_POINTS; i++) {
+    const pick = Math.random();
+    if (pick < 0.15) { const [dx, dy, dz] = ball(); f.part[i] = HEAD; f.x[i] = dx * 0.16; f.y[i] = -0.8 + dy * 0.19; f.z[i] = dz * 0.16; }
+    else if (pick < 0.47) { // torso tapers from the shoulders to the waist
+      const [dx, dy, dz] = ball(); const taper = 1 - 0.22 * (dy * 0.5 + 0.5);
+      f.part[i] = TORSO; f.x[i] = dx * 0.25 * taper; f.y[i] = -0.25 + dy * 0.36; f.z[i] = dz * 0.13;
+    }
+    else if (pick < 0.56) { f.part[i] = ARM_L; limb(i, SHOULDER_L[0], SHOULDER_L[1], -0.37, 0.04, 0.055); }
+    else if (pick < 0.65) { f.part[i] = ARM_R; limb(i, SHOULDER_R[0], SHOULDER_R[1], 0.37, 0.04, 0.055); }
+    else if (pick < 0.825) { f.part[i] = LEG_L; limb(i, -0.11, 0.1, -0.14, 0.96, 0.075); }
+    else { f.part[i] = LEG_R; limb(i, 0.11, 0.1, 0.14, 0.96, 0.075); }
+  }
+  return f;
+}
+
+// How a mood asked for by a tool changes the resting Core (only while Jarvis is idle or listening).
+const MOOD: Record<string, { spin?: number; radius?: number; turb?: number; glow?: number; tone?: 'ok' | 'amber' | 'danger' }> = {
+  neutral: {}, thinking: { spin: 0.7, turb: 0.1 }, happy: { spin: 0.36, radius: 0.94, tone: 'ok' },
+  concerned: { turb: 0.07, tone: 'amber' }, alert: { spin: 0.6, turb: 0.13, tone: 'danger' },
+  focused: { radius: 0.76, spin: 0.22, turb: 0.012 }, listening: { spin: 0.34, radius: 0.98, turb: 0.05 },
+  speaking: { spin: 0.3, radius: 0.92, turb: 0.06 }, sleeping: { spin: 0.04, radius: 0.8, glow: 0.45, turb: 0.008 },
+};
+
 function buildCloud(): Cloud {
   const c: Cloud = {
-    x: new Float32Array(POINTS), y: new Float32Array(POINTS), z: new Float32Array(POINTS),
-    r: new Float32Array(POINTS), phase: new Float32Array(POINTS),
+    x: new Float32Array(MAX_POINTS), y: new Float32Array(MAX_POINTS), z: new Float32Array(MAX_POINTS),
+    r: new Float32Array(MAX_POINTS), phase: new Float32Array(MAX_POINTS),
   };
   const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < POINTS; i++) {
-    const yy = 1 - (i / (POINTS - 1)) * 2;
+  // Evenly spread directions, stored in shuffled order so drawing any first N still covers the whole sphere.
+  const order = Array.from({ length: MAX_POINTS }, (_, i) => i);
+  for (let i = MAX_POINTS - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  for (let i = 0; i < MAX_POINTS; i++) {
+    const k = order[i];
+    const yy = 1 - (k / (MAX_POINTS - 1)) * 2;
     const ring = Math.sqrt(1 - yy * yy);
-    const theta = i * golden;
+    const theta = k * golden;
     c.x[i] = Math.cos(theta) * ring;
     c.y[i] = yy;
     c.z[i] = Math.sin(theta) * ring;
@@ -61,7 +106,11 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
   const detail = useHud((s) => s.agentDetail);
   const hearing = useHud((s) => s.voice.active);
   const visual: Visual = conn !== 'online' ? 'offline' : hearing ? 'listening' : agent === 'idle' && listening ? 'listening' : agent;
-  const live = useRef({ visual, cpu: 0, ram: 0, gpu: 0, net: 0, hasGpu: false, pulse: 0, pulseAt: 0, hearing: false, voice: 0 });
+  const live = useRef({
+    visual, cpu: 0, ram: 0, gpu: 0, net: 0, hasGpu: false, pulse: 0, pulseAt: 0, hearing: false, voice: 0,
+    mood: 'neutral', intensity: 1, pose: 'idle', human: false, morphMs: 1500, count: POINTS, speed: 1,
+    primary: null as [number, number, number] | null, secondary: null as [number, number, number] | null,
+  });
   live.current.visual = visual;
 
   useEffect(() => useHud.subscribe((s) => {
@@ -74,6 +123,17 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
     if (s.pulse !== live.current.pulse) { live.current.pulse = s.pulse; live.current.pulseAt = performance.now(); }
     live.current.hearing = s.voice.active;
     live.current.voice = s.voice.active ? s.voice.level : 0;
+    const a = s.avatar;
+    live.current.mood = a?.mood ?? 'neutral';
+    live.current.intensity = a?.mood_intensity ?? 1;
+    live.current.pose = a?.pose ?? 'idle';
+    live.current.human = a?.form === 'human';
+    live.current.morphMs = a?.transition_ms ?? 1500;
+    live.current.count = Math.max(600, Math.min(MAX_POINTS, Math.round(a?.particles ?? POINTS)));
+    live.current.speed = Math.max(0.1, Math.min(5, a?.animation_speed ?? 1));
+    const custom = !!a?.custom_colors && /^#[0-9a-f]{6}$/i.test(a.colorway.primary) && /^#[0-9a-f]{6}$/i.test(a.colorway.secondary);
+    live.current.primary = custom && a ? hexToRgb(a.colorway.primary) : null;
+    live.current.secondary = custom && a ? hexToRgb(a.colorway.secondary) : null;
   }), []);
 
   useEffect(() => {
@@ -87,6 +147,9 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
       line: css('--line-strong'), text: css('--text-dim'),
     };
     const cloud = buildCloud();
+    const figure = buildFigure();
+    let morph = 0; // 0 = sphere, 1 = human figure
+    let arm = 0; // right-arm angle for the current gesture, eased
     const cur = { ...PROFILE.idle };
     const shown = { cpu: 0, ram: 0, gpu: 0 };
     let voice = 0; // smoothed microphone level while a spoken request is being heard
@@ -110,15 +173,26 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
       ctx.clearRect(0, 0, size, size);
 
       const v = live.current.visual;
-      const target = PROFILE[v];
+      // A mood set by a tool shapes the Core only at rest: working states always show through.
+      const resting = v === 'idle' || v === 'listening';
+      const mood = resting ? MOOD[live.current.mood] ?? MOOD.neutral : MOOD.neutral;
+      const weight = Math.max(0, Math.min(1, live.current.intensity));
+      const base = PROFILE[v];
+      const mix = (from: number, to: number | undefined) => (to === undefined ? from : from + (to - from) * weight);
+      const target = { spin: mix(base.spin, mood.spin), radius: mix(base.radius, mood.radius), turb: mix(base.turb, mood.turb), glow: mix(base.glow, mood.glow) };
       const k = Math.min(dt * 3, 1);
+      const wantMorph = live.current.human ? 1 : 0;
+      morph = still ? wantMorph : morph + Math.sign(wantMorph - morph) * Math.min(Math.abs(wantMorph - morph), dt / Math.max(0.2, live.current.morphMs / 1000));
+      const shape = morph * morph * (3 - 2 * morph); // eased
+      const pose = live.current.pose;
       cur.spin += (target.spin - cur.spin) * k;
       cur.radius += (target.radius - cur.radius) * k;
       cur.turb += (target.turb - cur.turb) * k;
       cur.glow += (target.glow - cur.glow) * k;
       intro = still ? 1 : Math.min(1, intro + dt / 1.4);
       const ease = 1 - Math.pow(1 - intro, 3);
-      if (!still) { angle += cur.spin * dt; ringA += (0.1 + cur.spin * 0.25) * dt; ringB -= (0.06 + cur.spin * 0.18) * dt; }
+      const pace = live.current.speed;
+      if (!still) { angle += cur.spin * dt * pace; ringA += (0.1 + cur.spin * 0.25) * dt * pace; ringB -= (0.06 + cur.spin * 0.18) * dt * pace; }
       shown.cpu += (live.current.cpu - shown.cpu) * Math.min(dt * 4, 1);
       shown.ram += (live.current.ram - shown.ram) * Math.min(dt * 4, 1);
       shown.gpu += (live.current.gpu - shown.gpu) * Math.min(dt * 4, 1);
@@ -127,13 +201,15 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
       flare += ((live.current.hearing ? 1 : 0) - flare) * Math.min(dt * (live.current.hearing ? 12 : 3), 1);
       const c = size / 2;
       const R = size * 0.5 - 30; // leave room for marker labels
-      const rgb = v === 'awaiting_approval' ? col.amber : v === 'error' ? col.danger : v === 'offline' ? col.faint : col.ion;
-      const hot = v === 'awaiting_approval' ? col.amber : v === 'error' ? col.danger : col.bright;
+      const tone = mood.tone && weight > 0.3 ? col[mood.tone] : null;
+      const rgb = v === 'awaiting_approval' ? col.amber : v === 'error' ? col.danger : v === 'offline' ? col.faint : tone ?? (resting || v === 'thinking' || v === 'acting' ? live.current.primary : null) ?? col.ion;
+      const hot = v === 'awaiting_approval' ? col.amber : v === 'error' ? col.danger : tone ?? (v !== 'offline' ? live.current.secondary : null) ?? col.bright;
       const stroke = (a: number, cc = rgb) => `rgba(${cc[0]},${cc[1]},${cc[2]},${a})`;
       const t = now / 1000;
 
       // ---- core glow -----------------------------------------------------------------------
-      const sphereR = R * 0.7 * cur.radius * ease * (1 + 0.1 * flare + 0.16 * voice);
+      const talk = resting && live.current.mood === 'speaking' && !still ? 0.05 * weight * Math.abs(Math.sin(now / 1000 * 7)) : 0;
+      const sphereR = R * 0.7 * cur.radius * ease * (1 + 0.1 * flare + 0.16 * voice + talk);
       const breathe = still ? 0.5 : 0.5 + 0.5 * Math.sin(t * (v === 'idle' ? 0.8 : 2.4));
       const glow = ctx.createRadialGradient(c, c, 0, c, c, sphereR * 1.5);
       const boost = 1 + 0.9 * flare + 0.8 * voice; // the sphere visibly brightens the instant the name is heard
@@ -148,17 +224,45 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
 
       // ---- particle sphere -----------------------------------------------------------------
       ctx.globalCompositeOperation = 'lighter';
-      const cosA = Math.cos(angle);
-      const sinA = Math.sin(angle);
-      const tilt = 0.38;
+      // As the figure forms, the spin gives way to a slow sway so the body faces the viewer.
+      const facing = angle * (1 - shape) + (still ? 0 : 0.32 * Math.sin(t * 0.5)) * shape;
+      const cosA = Math.cos(facing);
+      const sinA = Math.sin(facing);
+      const tilt = 0.38 * (1 - shape);
       const cosT = Math.cos(tilt);
       const sinT = Math.sin(tilt);
-      for (let i = 0; i < POINTS; i++) {
+      // Gestures: the right arm swings from the shoulder; the head nods or turns.
+      const wave = still ? 0 : Math.sin(t * 6);
+      const wantArm = pose === 'waving' || pose === 'greeting' ? -2.35 + 0.3 * wave : pose === 'pointing' ? -1.5 : pose === 'presenting' ? -1.15 + 0.05 * wave : pose === 'typing' ? -0.5 + 0.04 * wave : 0;
+      arm += (wantArm - arm) * Math.min(dt * 6, 1);
+      const cosArm = Math.cos(arm), sinArm = Math.sin(arm);
+      const nod = pose === 'nodding' && !still ? 0.035 * Math.sin(t * 5) : 0;
+      const turn = pose === 'shaking_head' && !still ? 0.05 * Math.sin(t * 6) : 0;
+      const body = 1.28; // the figure stands a little taller than the sphere is wide
+      const count = live.current.count;
+      for (let i = 0; i < count; i++) {
         const wob = 1 + cur.turb * Math.sin(t * 3.1 + cloud.phase[i]) + (v === 'listening' ? 0.05 * Math.sin(t * 6 - cloud.r[i] * 9) : 0);
         const rr = cloud.r[i] * wob;
-        const x0 = cloud.x[i] * rr;
-        const y0 = cloud.y[i] * rr;
-        const z0 = cloud.z[i] * rr;
+        let x0 = cloud.x[i] * rr;
+        let y0 = cloud.y[i] * rr;
+        let z0 = cloud.z[i] * rr;
+        if (shape > 0.001) {
+          let fx = figure.x[i], fy = figure.y[i];
+          const part = figure.part[i];
+          if (part === ARM_R && arm !== 0) {
+            const ax = fx - SHOULDER_R[0], ay = fy - SHOULDER_R[1];
+            fx = SHOULDER_R[0] + ax * cosArm - ay * sinArm;
+            fy = SHOULDER_R[1] + ax * sinArm + ay * cosArm;
+          } else if (part === ARM_L && pose === 'typing') {
+            const ax = fx - SHOULDER_L[0], ay = fy - SHOULDER_L[1];
+            fx = SHOULDER_L[0] + ax * cosArm + ay * sinArm;
+            fy = SHOULDER_L[1] - ax * sinArm + ay * cosArm;
+          } else if (part === HEAD) { fy += nod; fx += turn; }
+          const shimmer = 1 + cur.turb * 0.5 * Math.sin(t * 3.1 + cloud.phase[i]);
+          x0 += (fx * body * shimmer - x0) * shape;
+          y0 += (fy * body * shimmer - y0) * shape;
+          z0 += (figure.z[i] * body * shimmer - z0) * shape;
+        }
         const x1 = x0 * cosA + z0 * sinA;
         const z1 = -x0 * sinA + z0 * cosA;
         const y2 = y0 * cosT - z1 * sinT;
@@ -177,9 +281,10 @@ export function Core({ listening, compact }: { listening: boolean; compact: bool
       }
       // bright nucleus
       const nucleus = ctx.createRadialGradient(c, c, 0, c, c, sphereR * 0.42);
-      nucleus.addColorStop(0, `rgba(255,255,255,${0.95 * cur.glow * (0.8 + 0.2 * breathe)})`);
-      nucleus.addColorStop(0.12, `rgba(255,255,255,${0.7 * cur.glow})`);
-      nucleus.addColorStop(0.4, stroke(0.45 * cur.glow, hot));
+      const heart = 1 - 0.85 * shape; // the nucleus dims as the particles leave it to form the body
+      nucleus.addColorStop(0, `rgba(255,255,255,${0.95 * cur.glow * (0.8 + 0.2 * breathe) * heart})`);
+      nucleus.addColorStop(0.12, `rgba(255,255,255,${0.7 * cur.glow * heart})`);
+      nucleus.addColorStop(0.4, stroke(0.45 * cur.glow * heart, hot));
       nucleus.addColorStop(1, stroke(0));
       ctx.fillStyle = nucleus;
       ctx.beginPath();

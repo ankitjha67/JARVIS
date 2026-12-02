@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { ClipboardList, ListChecks, Minus, Settings as Cog, Square, TerminalSquare, WifiOff, Wrench, X } from 'lucide-react';
+import { ClipboardList, CloudSun, LayoutDashboard, ListChecks, Minus, Settings as Cog, Square, TerminalSquare, WifiOff, Wrench, X } from 'lucide-react';
 import { AuditView } from './Audit';
 import { Console } from './Console';
+import { DeskView } from './Desk';
 import { Backdrop, Scramble } from './Hud';
 import { Onboarding } from './Onboarding';
 import type { AgentState } from './protocol';
@@ -10,6 +11,7 @@ import { RunsView } from './Runs';
 import { SettingsView } from './Settings';
 import { send } from './socket';
 import { useHud, type View } from './store';
+import { WeatherView } from './Weather';
 
 const STATE_TEXT: Record<AgentState, string> = {
   idle: 'Idle', thinking: 'Thinking', acting: 'Executing', awaiting_approval: 'Needs approval', error: 'Fault',
@@ -18,6 +20,8 @@ const PRIVACY_TEXT = { local: 'Local only', hybrid: 'Hybrid', cloud: 'Cloud' } a
 
 const NAV: { id: View; label: string; icon: typeof Cog; key: string }[] = [
   { id: 'console', label: 'Console', icon: TerminalSquare, key: '1' },
+  { id: 'desk', label: 'Desk', icon: LayoutDashboard, key: '6' },
+  { id: 'weather', label: 'Weather', icon: CloudSun, key: '7' },
   { id: 'audit', label: 'Audit', icon: ClipboardList, key: '2' },
   { id: 'repair', label: 'Repair', icon: Wrench, key: '3' },
   { id: 'settings', label: 'Settings', icon: Cog, key: '4' },
@@ -148,7 +152,7 @@ export function App() {
       <div className="body">
         <Rail />
         <div id="view-root" className="view-root" tabIndex={-1}>
-          {view === 'console' ? <Console /> : view === 'audit' ? <AuditView /> : view === 'repair' ? <RepairView /> : view === 'runs' ? <RunsView /> : <SettingsView />}
+          {view === 'console' ? <Console /> : view === 'desk' ? <DeskView /> : view === 'weather' ? <WeatherView /> : view === 'audit' ? <AuditView /> : view === 'repair' ? <RepairView /> : view === 'runs' ? <RunsView /> : <SettingsView />}
         </div>
       </div>
     </div>

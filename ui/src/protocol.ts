@@ -18,7 +18,7 @@ export interface Settings {
     stt_model: string; corrections: Record<string, string>; trained_at: string | null; tts_voice: string; wake_listen: boolean;
     listen_window_s: number; listen_pause_s: number;
     stt_engine: string; stt_cloud_model: string; tts_engine: string; tts_cloud_model: string; tts_cloud_voice: string };
-  background?: { keep_running: boolean; start_at_login: boolean };
+  background?: { keep_running: boolean; start_at_login: boolean; wake_when_closed?: boolean };
   max_steps: number;
   autonomy: 'guarded' | 'trusted';
   theme: ThemeId;
@@ -157,7 +157,111 @@ export interface RunPage {
   result: Record<string, unknown> | null; error: string | null;
 }
 
+// ---- Weather, Desk and avatar ------------------------------------------------------------------
+export interface WeatherHour {
+  time: string; temperature: number | null; feels_like: number | null; precip_chance: number | null;
+  uv_index: number | null; humidity?: number | null; us_aqi?: number | null; pm2_5?: number | null;
+  condition?: string; wind_speed?: number | null;
+}
+export interface WeatherDay {
+  date: string; condition: string; code: number | null; high: number | null; low: number | null;
+  precip_chance: number | null; precip_sum: number | null; sunrise: string | null; sunset: string | null;
+  daylight_hours: number | null; uv_max: number | null; wind_max: number | null; gust_max: number | null; wind_compass: string;
+}
+export interface WeatherAir {
+  us_aqi: number | null; category: string; advice: string; european_aqi: number | null; european_category: string;
+  dominant: string; peak_24h: number | null; low_24h: number | null;
+  pollutants: { key: string; label: string; value: number | null; unit: string; us_aqi: number | null; in_aqi?: number | null }[];
+  scales?: { id: 'in' | 'us' | 'eu'; label: string; value: number | null; category: string; estimated: boolean }[];
+  primary_scale?: 'in' | 'us' | 'eu';
+  primary?: { id: string; label: string; value: number | null; category: string; advice: string; dominant: string; estimated?: boolean };
+  source?: { provider: string; kind: 'station' | 'model'; station: string | null; distance_km: number | null; observed_at: string | null };
+}
+export interface WeatherReport {
+  place: { name: string; lat: number; lon: number; source: string; country_code?: string };
+  units: { temperature: string; wind: string; precipitation: string; pressure: string; visibility: string };
+  current: {
+    time: string; is_day: boolean; condition: string; temperature: number | null; feels_like: number | null;
+    humidity: number | null; dew_point: number | null; pressure: number | null; cloud_cover: number | null;
+    visibility_km: number | null; precipitation: number | null; wind_speed: number | null; wind_direction: number | null;
+    wind_compass: string; wind_gusts: number | null; uv_index: number | null; uv_category: string;
+  };
+  hourly: WeatherHour[]; today: WeatherHour[]; daily: WeatherDay[]; air: WeatherAir | null;
+  advisories: { level: 'info' | 'caution' | 'warning'; title: string; text: string }[];
+  alerts?: { title: string; severity: string; starts: string | null; ends: string | null; source: string; description: string }[];
+  providers?: { forecast: string; air: string | null; alerts: string | null };
+  summary: string; fetched_at: string; source: string;
+}
+export type DeskWidgetKind = 'stat' | 'line_chart' | 'bar_chart' | 'pie_chart' | 'gauge' | 'list' | 'heatmap';
+export interface DeskWidget {
+  id: string; title: string; type: DeskWidgetKind;
+  tab: 'home' | 'life' | 'comms' | 'work' | 'you'; config?: Record<string, unknown>;
+  data: { value: number | string | null; series: { label?: unknown; value?: unknown }[]; label: string; trend: string; timestamp: string } | null;
+}
+export interface HealthReading { value: number; unit: string; source: string; estimated: boolean }
+export interface HealthSource { region_note?: string; id: string; label: string; kind: 'live' | 'push' | 'import' | 'manual'; connected: boolean; verified: boolean; needs: string; last_sync: string | null; error: string }
+export interface HealthSummary {
+  connected: string[]; last_sync: string | null;
+  today: Record<string, HealthReading>; last_night: Record<string, HealthReading>;
+  week: Record<string, unknown>[]; sources: HealthSource[];
+}
+export interface TrafficItem {
+  id: string; kind: string; road: string; description: string; delay_min: number | null; severity: 'info' | 'caution' | 'warning';
+  lat: number; lon: number; geometry: [number, number][];
+}
+export interface TrafficReport {
+  configured: boolean; place: string; center: [number, number]; bbox: [number, number, number, number];
+  congestion_pct: number | null; incidents: number; closures: number; jams: number;
+  slowest: { road: string; speed_kmh: number; free_flow_kmh: number } | null;
+  roads: { name: string; speed_kmh: number; free_flow_kmh: number; delay_pct: number }[];
+  items: TrafficItem[]; summary: string; fetched_at: string; error: string;
+  providers_used?: Record<string, string>;
+}
+export interface ProviderRow { id: string; label: string; kind: string; configured: boolean; verified: boolean; regions: string[]; keys: string[]; help: string; note: string; error: string }
+export interface Connections {
+  providers: { weather: ProviderRow[]; news: ProviderRow[]; calls: ProviderRow[] };
+  country: string;
+  health: HealthSource[];
+  maps: { id: string; label: string; configured: boolean; verified: boolean; capabilities: string[]; key_name: string | null; key_names?: string[]; key_help: string; error: string; note?: string; recommended?: boolean; regions?: string[] }[];
+  channels: { id: string; label: string; configured: boolean; verified: boolean; needs: string; last_sync: string | null; error: string; kind?: string }[];
+  calendar: { feeds: number; errors: string[]; last_sync: string | null; needs: string };
+  phone: { enabled: boolean; running: boolean; url: string | null; error?: string; devices: { id: string; name: string; kind?: string; paired_at: string; last_seen: string | null }[]; pairing: { active: boolean; expires_in: number; code?: string } };
+  health_push_help: string;
+  push_token?: { token: string; url: string; name: string }; // shown once, right after it is created
+}
+export interface DeskSnapshot {
+  now: string; greeting: string; briefing: string;
+  weather: { report: WeatherReport | null; error: string };
+  todos: { count: number; overdue: number; due_today: number; done: { id: string; title: string; done_at: string }[];
+    items: { id: string; title: string; due: string; priority: 'high' | 'normal' | 'low'; state: 'overdue' | 'today' | 'upcoming' | 'none'; noticed_in?: string; noticed_detail?: string }[] };
+  waiting: { kind: 'todo' | 'message'; id: string; title: string; label: string; urgent: boolean }[];
+  traffic: TrafficReport | null;
+  calendar: { feeds: number; errors: string[] };
+  agenda: { kind: string; title: string; time: string }[];
+  inbox: {
+    counts: { unread_by_channel: Record<string, number>; total_unread: number; urgent_unread: number; total_messages: number };
+    latest: { id: string; channel: string; sender: string; subject: string; preview: string; priority: string; read: boolean; time: string }[];
+    sources: string[];
+  };
+  news: { feeds: number; by_severity: Record<string, number>; by_kind: Record<string, number>; by_hour: { hour: string; count: number }[];
+    freshness: { label: string; count: number }[]; recurring: { topic: string; count: number }[];
+    items: { id: string; title: string; source: string; severity: 'info' | 'caution' | 'warning'; kind: string; time: string; url: string }[] };
+  memos: { recording: boolean; seconds: number; items: { id: string; title: string; duration: number; word_count: number; created: string }[] };
+  health: HealthSummary;
+  widgets: DeskWidget[];
+}
+export interface AvatarState {
+  mood: string; pose: string; form: 'sphere' | 'human' | 'transitioning';
+  colorway: { primary: string; secondary: string; accent: string }; custom_colors?: boolean;
+  particles: number; animation_speed: number; mood_intensity?: number; transition_ms?: number;
+}
+
 export type ServerMessage =
+  | { type: 'weather'; report: WeatherReport | null; error: string }
+  | ({ type: 'desk' } & DeskSnapshot)
+  | ({ type: 'avatar' } & AvatarState)
+  | { type: 'desk.show'; card: string; tab: string }
+  | ({ type: 'connections' } & Connections)
   | ({ type: 'runs.page'; poll: boolean } & RunPage)
   | {
       type: 'ready';
@@ -173,6 +277,7 @@ export type ServerMessage =
       has_window: boolean;
       can_background?: boolean;
       integrations: Integrations;
+      avatar?: AvatarState;
     }
   | { type: 'state'; state: AgentState; detail: string }
   | ({ type: 'telemetry' } & Telemetry)
@@ -220,6 +325,13 @@ export type ClientMessage =
       | 'health' | 'pause_schedule' | 'resume_schedule' | 'handover' | 'revise';
       id?: string; name?: string; schedule?: string; inputs?: Record<string, unknown>; poll?: boolean }
   | { type: 'hello'; token: string; v: number }
+  | { type: 'weather.get'; location?: string; units?: 'metric' | 'imperial'; fresh?: boolean }
+  | { type: 'desk.get'; fresh?: boolean }
+  | { type: 'connections.get' }
+  | { type: 'phone.action'; action: 'enable' | 'disable' | 'pair' | 'cancel_pairing' | 'revoke' | 'revoke_all' | 'push_token'; id?: string }
+  | { type: 'health.action'; action: 'sync' | 'import'; path?: string }
+  | { type: 'desk.action'; action: 'todo_done' | 'todo_add' | 'inbox_read' | 'inbox_archive' | 'inbox_sync'
+      | 'feeds_refresh' | 'feeds_add_local' | 'memo_start' | 'memo_stop' | 'memo_delete'; id?: string; text?: string }
   | { type: 'user.message'; text: string }
   | { type: 'run.cancel' }
   | { type: 'approval.respond'; approval_id: string; decision: 'allow' | 'deny'; remember: boolean }

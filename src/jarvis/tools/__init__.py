@@ -17,7 +17,10 @@ from . import (  # noqa: F401
     privacy_tools, clipboard_manager_tools, imagegen_tools, screenshot_tools,
     action_history_tools, dryrun_tools,
     community_catalogue_tools,
-    whatsapp_tools, invoice_tools, runbook_tools, knowledge_tools,
+    whatsapp_tools, invoice_tools, runbook_tools, knowledge_tools, health_tools,
+    briefing_tools, inbox_tools, situation_tools, dashboard_tools,
+    voice_memo_tools, digital_human_tools, relevance, todo_tools, calendar_tools,
+    traffic_tools,
 )
 from .registry import REGISTRY, Tool, ToolError, schemas
 

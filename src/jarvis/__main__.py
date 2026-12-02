@@ -14,7 +14,7 @@ from typing import Any
 
 import uvicorn
 
-from . import __version__, tray
+from . import __version__, sentinel, tray
 from .config import DB_PATH, HOST, LOG_PATH, PORT, ensure_dirs
 from .gateway import Hub, create_app
 from .hotkeys import HotkeyThread
@@ -51,6 +51,10 @@ def main() -> None:
     parser.add_argument("--no-window", action="store_true", help="run the core only and print the HUD URL")
     parser.add_argument("--background", action="store_true",
                         help="start without showing the window (used when starting at sign-in)")
+    parser.add_argument("--sentinel", action="store_true",
+                        help="listen for the wake word only, and start Jarvis when it is heard (Windows)")
+    parser.add_argument("--woke", action="store_true",
+                        help="started by the wake word while closed: show the window and act on what was said")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--doctor", action="store_true",
@@ -61,8 +65,14 @@ def main() -> None:
         from . import doctor
 
         sys.exit(doctor.main(as_json=args.json))
+    if args.sentinel:
+        sys.exit(sentinel.main())
     if not args.no_window and tray.summon_running_copy():
         return  # Jarvis is already running, perhaps hidden: its window has been asked to come forward
+    try:
+        sentinel.signal_stop()  # the listener that runs while Jarvis is closed steps aside: Jarvis listens itself
+    except Exception:  # noqa: BLE001 - never a reason not to start
+        pass
     _setup_logging(args.verbose)
     log = logging.getLogger("jarvis")
 
@@ -172,10 +182,12 @@ def main() -> None:
         else:
             log.warning("no notification-area icon, so closing the window will quit Jarvis")
         try:  # keep the sign-in entry pointing at this copy if it was moved, and the setting honest if removed
-            if bool((stored.get("background") or {}).get("start_at_login")) != tray.starts_at_login():
-                tray.set_start_at_login(bool((stored.get("background") or {}).get("start_at_login")))
+            if tray.login_mode_for(stored) != tray.login_entry():
+                tray.set_login_entry(tray.login_mode_for(stored))
         except OSError:
             log.warning("could not update the sign-in entry", exc_info=True)
+    if args.woke:
+        threading.Thread(target=_hand_over_wake, args=(hub, log), name="jarvis-woke", daemon=True).start()
     log.info("Jarvis %s core listening on %s:%s", __version__, HOST, PORT)
 
     try:
@@ -188,16 +200,48 @@ def main() -> None:
 
             settings = Store(DB_PATH).get_settings()
             title = (settings.get("assistant_name") or "J.A.R.V.I.S").replace(".", "")
-            hidden = args.background and background["icon"] is not None  # never hidden with no way to reach it
+            # Never hidden with no way to reach it, and never hidden when the user has just called it by name.
+            hidden = args.background and not args.woke and background["icon"] is not None
             run_window(url, window_ref, title=title, hidden=hidden, on_closing=closing)
     except KeyboardInterrupt:
         pass
     finally:
+        listen_after = False
+        if not args.no_window:
+            try:  # read before the core closes the store
+                listen_after = sentinel.AVAILABLE and sentinel.wanted(hub.store.get_settings())
+            except Exception:
+                log.debug("could not read the settings while quitting", exc_info=True)
         if background["icon"] is not None:
             background["icon"].stop()
         hotkeys.stop()
         server.should_exit = True
         server_thread.join(timeout=8)
+        if listen_after:
+            try:  # Jarvis is quitting for real: a small listener stays so its name still brings it back
+                sentinel.spawn_sentinel()
+            except OSError:
+                log.warning("could not start the wake listener", exc_info=True)
+
+
+def _hand_over_wake(hub: Hub, log: logging.Logger) -> None:
+    """Jarvis was started by its name: bring the HUD forward and act on what was said after the name."""
+    text = sentinel.wait_for_handoff(10.0) or ""
+    deadline = time.monotonic() + 45
+    while not hub.clients and time.monotonic() < deadline:
+        time.sleep(0.2)  # the HUD has not connected yet
+    if not hub.clients:
+        log.warning("the display never connected, so the spoken request was dropped")
+        return
+    time.sleep(0.5)  # let the HUD finish loading its first state before a request arrives
+
+    async def deliver() -> None:
+        await hub.broadcast(msg("ui.focus", reason="wake", text=""))
+        if text:
+            hub._speak_reply = True
+            await hub.broadcast(msg("voice.session", state="final", text=text[:2000]))
+
+    hub.call_soon(deliver)
 
 
 def _toggle_max(win: Any, ref: dict[str, Any]) -> None:
