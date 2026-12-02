@@ -576,6 +576,7 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 
 **Changelog**
 
+- **1.5.1 — 2026-12-02** — **Fix.** Local feed, calendar and chat-server addresses are refused without a resolver lookup: on macOS 15 the lookup raised the local-network prompt, which covered other apps and swallowed keystrokes (found by the desktop typing test on the CI Mac). 625 pytest pass; CI green on Windows and macOS.
 - **1.5.0 — 2026-12-02** — **Providers for every service, a fuller Desk, phone access, installers.**
   - **Provider layers** (India-first ordering from the user's country, keys in the key store, each provider reports configured / verified): `maps.py` (Mappls, Ola Maps, TomTom, HERE, Google, Azure, Mapbox, ArcGIS, MapQuest, OpenStreetMap; incidents, flow, routes, tiles, geocode), `weather_providers.py` (6 forecast, 7 air-quality and alert sources; India NAQI, US and EU scales; station preferred over model), `health.py` (8 live connectors, 10 export formats, Health Connect phone push, manual), `channels.py` (7 sync connectors, webhook parsers, slots), `news_sources.py` (feed catalogue by city and country plus 7 keyed services), `call_providers.py` (Twilio, Plivo, Exotel, Vonage, Telnyx, Sinch), `tools/calendar_tools.py` (private iCal feeds with recurrence).
   - **Desk**: ask box, shortcut tiles, at-a-glance rail with a waiting-on-you list, expandable cards, Health / Traffic / Connections cards, to-dos Jarvis notices in the weather and urgent messages (`desk.auto_todos`), `desk_show` and "show me my …" fast paths, news freshness and recurring topics.
