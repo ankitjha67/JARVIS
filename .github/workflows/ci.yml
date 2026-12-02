@@ -55,17 +55,6 @@ jobs:
       - name: HUD tests
         run: npm --prefix ui test
 
-      - name: Find which test file raises a system prompt (temporary diagnostic)
-        if: ${{ runner.os == 'macOS' }}
-        run: |
-          for f in tests/test_*.py; do
-            [ "$f" = tests/test_macos_desktop.py ] && continue
-            uv run pytest -q "$f" > /dev/null 2>&1 || true
-            sleep 5
-            n=$(osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to count windows' 2>&1 || true)
-            echo "$f -> prompt windows: $n"
-          done
-
       - name: Python tests
         run: uv run pytest -q -rs --deselect tests/test_macos_desktop.py
 

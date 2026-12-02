@@ -330,10 +330,27 @@ def test_a_broken_feed_records_its_error(feeds, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:47821/api/health", "http://localhost/feed", "http://192.168.1.1/rss",
-                                 "http://169.254.169.254/latest/meta-data", "file:///etc/passwd", "ftp://example.com/x"])
-def test_feeds_cannot_point_at_this_computer_or_network(url):
+                                 "http://169.254.169.254/latest/meta-data", "file:///etc/passwd", "ftp://example.com/x",
+                                 "http://printer.local/feed", "http://router/rss", "http://[::1]/x", "http://0.0.0.0/x",
+                                 "http://[fe80::1]/x", "http://nas.lan/rss"])
+def test_feeds_cannot_point_at_this_computer_or_network(url, monkeypatch):
+    def no_lookup(*_args, **_kwargs):  # local addresses are refused without asking the system resolver
+        raise AssertionError("the resolver was consulted for a local address")
+
+    monkeypatch.setattr(situation_tools.socket, "getaddrinfo", no_lookup)
     with pytest.raises(ToolError):
         situation_tools.check_url(url)
+
+
+def test_a_public_name_that_points_inward_is_still_refused(monkeypatch):
+    monkeypatch.setattr(situation_tools.socket, "getaddrinfo",
+                        lambda *_a, **_k: [(2, 1, 6, "", ("10.0.0.5", 443))])
+    with pytest.raises(ToolError):
+        situation_tools.check_url("https://feeds.example.com/rss")
+    monkeypatch.setattr(situation_tools.socket, "getaddrinfo",
+                        lambda *_a, **_k: [(2, 1, 6, "", ("93.184.216.34", 443))])
+    assert situation_tools.check_url("https://feeds.example.com/rss") == "https://feeds.example.com/rss"
+    assert situation_tools.check_url("https://93.184.216.34/rss") == "https://93.184.216.34/rss"
 
 
 # -- memos, fitness, dashboard --------------------------------------------------------------------------

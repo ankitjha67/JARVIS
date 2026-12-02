@@ -133,14 +133,31 @@ def check_url(url: str) -> str:
     parsed = urlparse(url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ToolError("A feed address must start with http:// or https://.")
+    def local(ip: Any) -> bool:
+        return bool(ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+                    or ip.is_unspecified)
+
+    refusal = "Feeds on this computer or the local network are not allowed."
+    host = parsed.hostname.strip("[]").lower()
+    # A literal address or an obviously local name is judged here, without asking the system: on macOS even a
+    # lookup of a local address raises the "find devices on local networks" prompt.
     try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if local(literal):
+            raise ToolError(refusal)
+        return url.strip()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa"))             or "." not in host:
+        raise ToolError(refusal)
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
     except OSError as exc:
         raise ToolError(f"The address {parsed.hostname} could not be found.") from exc
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-            raise ToolError("Feeds on this computer or the local network are not allowed.")
+        if local(ipaddress.ip_address(info[4][0].split("%")[0])):
+            raise ToolError(refusal)
     return url.strip()
 
 
