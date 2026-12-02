@@ -5,20 +5,20 @@
 <h1 align="center">J.A.R.V.I.S.</h1>
 <p align="center">
   <b>Personal AI Desktop Assistant for Windows — and now macOS (beta)</b><br/>
-  231 tools. 8 LLM providers. Voice control. Fully configurable. One HUD.
+  312 tools. Many providers for every service, India-first. Voice control. One HUD.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12"/>
   <img src="https://img.shields.io/badge/react-19-61DAFB" alt="React 19"/>
   <img src="https://img.shields.io/badge/kotlin-jetpack_compose-7F52FF" alt="Kotlin"/>
-  <img src="https://img.shields.io/badge/tools-231-green" alt="231 Tools"/>
+  <img src="https://img.shields.io/badge/tools-312-green" alt="312 Tools"/>
   <img src="https://img.shields.io/badge/license-MIT-yellow" alt="MIT License"/>
 </p>
 
 ---
 
-JARVIS is a full-stack personal AI assistant that runs entirely on your own machine: Windows 10/11, and Apple Silicon Macs in beta. It routes requests to local or cloud LLMs, acts on your computer through 231 audited tools across 64 modules, and presents everything through a cinematic heads-up display you can control by voice or keyboard. Simple commands execute instantly through fast-path pattern matching without touching the LLM. New installs start with a guided onboarding wizard, and the assistant name, wake word, and branding are fully configurable.
+JARVIS is a full-stack personal AI assistant that runs entirely on your own machine: Windows 10/11, and Apple Silicon Macs in beta. It routes requests to local or cloud LLMs, acts on your computer through 312 audited tools across 80 modules, and presents everything through a cinematic heads-up display you can control by voice or keyboard. Each request sends the model only the tools it is likely to need, and simple commands skip the model altogether, so replies start quickly. New installs start with a guided onboarding wizard, and the assistant name, wake word, and branding are fully configurable.
 
 Say it, see it happen, stay in control.
 
@@ -29,9 +29,23 @@ Say it, see it happen, stay in control.
 
 ## Screenshots
 
-| Console | Audit | Repair | Settings |
-|---------|-------|--------|----------|
-| ![Console](screenshots/jarvis-hud-console.png) | ![Audit](screenshots/jarvis-hud-audit.png) | ![Repair](screenshots/jarvis-hud-repair.png) | ![Settings](screenshots/jarvis-hud-settings.png) |
+Taken from a demo profile (sample to-dos, messages and health readings; live weather and news).
+
+| Console | Desk |
+|---------|------|
+| ![Console](screenshots/jarvis-hud-console.png) | ![Desk](screenshots/jarvis-hud-desk.png) |
+
+| Weather and air quality | Health |
+|-------------------------|--------|
+| ![Weather](screenshots/jarvis-hud-weather.png) | ![Health](screenshots/jarvis-hud-health.png) |
+
+| Situation (news) | Connections |
+|------------------|-------------|
+| ![Situation](screenshots/jarvis-hud-situation.png) | ![Connections](screenshots/jarvis-hud-connections.png) |
+
+| Life tab | Audit | Repair | Settings |
+|----------|-------|--------|----------|
+| ![Life](screenshots/jarvis-hud-life.png) | ![Audit](screenshots/jarvis-hud-audit.png) | ![Repair](screenshots/jarvis-hud-repair.png) | ![Settings](screenshots/jarvis-hud-settings.png) |
 
 ## Key Features
 
@@ -43,6 +57,50 @@ New installs launch a 6-step guided wizard: welcome screen with animated core vi
 
 Rename the assistant to anything you want from Settings or during onboarding. The name propagates everywhere: title bar, taskbar, wake word, console messages, voice prompts, and the LLM system prompt. The wake word system auto-registers the custom name as a voice alias alongside the built-in "Hey Jarvis" detector.
 
+### The Desk
+
+A second screen beside the Console (Ctrl+6) that shows your day, built only from real sources. A card whose
+source is not connected says so instead of showing made-up numbers.
+
+- **Five tabs**: Home, Life, Comms, Work, You. Any card expands to full width; saying "show me my health data" (or to-do list, messages, news, traffic, weather, calendar) opens that card without a model call
+- **Briefing**: "good morning" or "brief me" gives a spoken summary of weather and air quality, to-dos, the next day and a half, unread messages and headlines, with no model call
+- **Ask box and shortcuts**: ask anything from the Desk; nine shortcut tiles jump to a card
+- **At a glance**: what needs you first (overdue to-dos, urgent and unread messages), sleep, events today, the day's temperature and rain curve, unread ring, 7-day recovery
+- **To do**: due dates the way you say them ("tomorrow 9am", "friday", "in 2 hours"), open / past due / due today counts, a Done list. Jarvis adds its own items when the weather or an urgent message calls for one, each labelled with where it was noticed (turn this off with the `desk.auto_todos` setting)
+- **Coming up**: reminders, schedules, timed to-dos and events from your calendars
+- **Messages**: one inbox across channels, unread and urgent first
+- **Situation**: followed news feeds with severity rating, stories by hour, how fresh they are, what keeps coming up, and alert rules that notify you when keywords turn up
+- **Health**: sleep score, time slept and efficiency, deep and REM, resting heart rate, HRV, VO2 max, recovery, steps, a 7-night sleep chart and trend lines. Figures Jarvis works out itself are marked "est."
+- **Traffic**: how much slower than free flow, incidents, closures, the slowest road, road-by-road bars and a live map with incidents drawn on it
+- **Voice memos**: record from the microphone, transcribed on this computer, searchable
+- **Connections**: every wearable, map, weather, news, call and message provider with its key name and what it still needs
+- **Your own cards**: Jarvis can add number, chart, gauge and list cards to any tab and keep them updated
+
+### Weather and air quality
+
+- Current conditions with feels-like, dew point, pressure, cloud, visibility, wind and gusts, UV; a whole-day temperature and rain chart with sunrise, sunset and a "now" line; 24-hour charts; 7 days
+- Air quality on three scales side by side: India's National AQI (the headline figure in India), US EPA and European, with PM2.5, PM10, NO₂, O₃, SO₂ and CO and the main pollutant
+- Says whether the reading is a measured station or a model for the area; official alerts where a provider has them; plain-language advisories (air, UV, heat, rain, wind, storms)
+- Uses your location (set it in Settings if IP detection is wrong) or any city
+
+### Wake word, even after Jarvis is closed (Windows)
+
+- Say the assistant's name to bring Jarvis forward and speak a request
+- Closing the window keeps Jarvis in the notification area
+- **After a full quit**, a small listener with its own notification-area icon keeps listening, starts Jarvis when it hears the name and hands over what you said. The microphone stays on while it runs and it uses about 460 MB of memory; turn it off under Settings → Background
+
+### Phone
+
+- **Telegram bot**: `/brief`, `/weather`, `/todo`, `/done`, `/inbox`, `/next`, or any request in plain words
+- **Web app on your Wi-Fi** (off by default): pair a phone with an 8-digit code shown on the computer, then open a small Desk in the phone's browser to read your day, tick to-dos and ask Jarvis. Approvals always stay on the computer. The connection is plain HTTP, so use it only on a network you trust
+- **Health push**: an automation app on the phone can post Health Connect data (Galaxy Watch, Pixel Watch and other Wear OS and Health Connect watches) using a token that can only add health readings
+- **Android companion app** (see below)
+
+### The Core as an avatar
+
+Jarvis can change the Core's mood, colours, particle count and speed, and morph it between the sphere and a
+standing figure of light that waves, points, presents, nods or types.
+
 ### AI and Language Models
 - **8 LLM providers** out of the box: LM Studio, Ollama, NVIDIA NIM, Anthropic, OpenAI, Google Gemini, OpenRouter, and Groq
 - **Runtime model discovery** from each provider's model list, nothing hardcoded
@@ -51,7 +109,7 @@ Rename the assistant to anything you want from Settings or during onboarding. Th
 - **Model Ladder**: auto-escalation across 4 tiers (fast local, fast cloud, smart, premium) based on task complexity
 - **Streaming responses** with token-by-token output and model attribution
 
-### Computer Control (231 Tools across 64 modules)
+### Computer Control (312 tools across 80 modules)
 
 **Desktop and Windows**
 - Search and launch installed applications
@@ -76,8 +134,10 @@ Rename the assistant to anything you want from Settings or during onboarding. Th
 **Communication**
 - Email: list, read, and send via IMAP/SMTP (Gmail, Outlook, Yahoo, iCloud presets)
 - Phone calls via Windows Phone Link
-- Voice calls via Twilio with TTS: Jarvis speaks a message and gathers DTMF approval (press 1/2)
+- Voice calls with a spoken message and key-press approval through Twilio, Plivo, Exotel, Vonage, Telnyx or Sinch
 - Telegram bot integration for remote messaging
+- Unified inbox across email, Telegram, Slack, Discord, Teams, Matrix, Mattermost, Rocket.Chat and Zulip
+- Calendars through private iCal addresses (Google, Outlook, iCloud, Samsung and others)
 - Buffer integration for social media posting, scheduling, and analytics
 
 **Voice and Speech**
@@ -113,7 +173,7 @@ Rename the assistant to anything you want from Settings or during onboarding. Th
 - Get device states and trigger automations
 
 **Weather and Travel**
-- Current weather and 3-day forecast with auto-detected location
+- Detailed weather and air quality (see above), live traffic and commute times with and without traffic
 - Flight tracking and status lookup
 
 **Timers and Stopwatch**
@@ -225,7 +285,7 @@ The HUD is built with React 19, TypeScript, and Zustand, rendered in a pywebview
 - **Approval Cards**: exact action details with Allow/Deny controls, keyboard operable
 - **3 Themes**: Ion (cyan), Holographic OS, Sovereign Executive
 - **Onboarding Wizard**: guided first-run setup for new installs
-- **Navigation**: Console, Audit, Repair, and Settings views
+- **Navigation**: Console, Desk, Weather, Runs, Audit, Repair, and Settings views
 
 ### Android Companion App
 
@@ -265,6 +325,191 @@ After tool execution, built-in verifiers confirm the action succeeded:
 
 Destructive actions get auto-inferred reverse operations. The undo stack holds the last 50 reversible actions so you can roll back file writes, moves, copies, and clipboard changes.
 
+## Providers by category
+
+Every outside service has several options. Keys go in **Settings → Keys** under the names shown (they are kept in
+Windows Credential Manager or the macOS Keychain, never in files), and **Desk → You → Connections** shows what is
+connected. Where there is a keyless option, Jarvis works before you add anything.
+
+Status is stated plainly: **tried live** means it was called for real during development; **checked against
+provider docs** means the request was written against the current documentation; **written from docs, not yet
+tried** means nobody has run it with a real key or account yet. Reports from people who have those accounts are welcome.
+
+### Language models
+
+| Provider | Runs | Key |
+|---|---|---|
+| LM Studio | on this computer | none needed |
+| Ollama | on this computer | none needed |
+| NVIDIA NIM | cloud | in Settings → Models |
+| Anthropic | cloud | in Settings → Models |
+| OpenAI | cloud | in Settings → Models |
+| Google Gemini | cloud | in Settings → Models |
+| OpenRouter | cloud | in Settings → Models |
+| Groq | cloud | in Settings → Models |
+| Any OpenAI-compatible endpoint | either | added under Settings → Models → Custom |
+
+### Maps and traffic
+
+Order follows your country: in India, Mappls and Ola Maps are tried first.
+
+| Provider | Gives | Key name(s) | Status |
+|---|---|---|---|
+| Mappls (MapmyIndia) | route, geocode, reverse | `mappls_key`, `mappls_client_id`, `mappls_client_secret` | written from docs, not yet tried |
+| Ola Maps | route, map tiles, geocode | `olamaps_key` | written from docs, not yet tried |
+| TomTom | incidents, flow, route, map tiles, traffic overlay, geocode, reverse | `tomtom_key` | written from docs, not yet tried |
+| HERE | incidents, flow, route, map tiles, traffic overlay, geocode | `here_key` | written from docs, not yet tried |
+| Google Maps | route, map tiles, traffic overlay, geocode | `google_maps_key` | written from docs, not yet tried |
+| Azure Maps | incidents, flow, route, map tiles, traffic overlay, geocode | `azure_maps_key` | written from docs, not yet tried |
+| Mapbox | route, map tiles, traffic overlay, geocode | `mapbox_token` | written from docs, not yet tried |
+| Esri ArcGIS | incidents, route, map tiles, traffic overlay, geocode | `arcgis_key` | written from docs, not yet tried |
+| MapQuest | incidents, route, geocode | `mapquest_key` | written from docs, not yet tried |
+| OpenStreetMap | map tiles | none needed | tried live |
+
+### Weather forecast
+
+| Provider | Key name | Coverage | Status |
+|---|---|---|---|
+| Open-Meteo | none needed | global | tried live |
+| OpenWeather | `openweathermap_key` | global | checked against provider docs |
+| WeatherAPI.com | `weatherapi_key` | global | written from docs, not yet tried |
+| Tomorrow.io | `tomorrow_key` | global | written from docs, not yet tried |
+| Visual Crossing | `visualcrossing_key` | global | written from docs, not yet tried |
+| MET Norway (yr.no) | none needed | global | tried live |
+| India Meteorological Department — not available: no public API | none needed | IN | written from docs, not yet tried |
+
+### Air quality
+
+| Provider | Key name | Coverage | Status |
+|---|---|---|---|
+| WAQI (aqicn.org) | `waqi_token` | global | checked against provider docs |
+| CPCB (data.gov.in) | `datagovin_key` | IN | written from docs, not yet tried |
+| AirNow (US EPA) | `airnow_key` | CA, MX, US | written from docs, not yet tried |
+| OpenAQ | `openaq_key` | global | written from docs, not yet tried |
+| IQAir AirVisual | `iqair_key` | global | written from docs, not yet tried |
+| OpenWeather air pollution | `openweathermap_key` | global | written from docs, not yet tried |
+| Open-Meteo (CAMS model) | none needed | global | tried live |
+
+### Official weather alerts
+
+| Provider | Key name | Coverage | Status |
+|---|---|---|---|
+| US National Weather Service | none needed | US | tried live |
+| MeteoAlarm (Europe) — not available: no public API | none needed | AL, AT, BA, BE, BG, CH, CY, CZ, DE, DK, EE, ES, FI, FR, GB, GR, HR, HU, IE, IS, IT, LI, LT, LU, LV, MD, ME, MK, MT, NL, NO, PL, PT, RO, RS, SE, SI, SK, UA | written from docs, not yet tried |
+
+### Wearables and health
+
+| Source | Route | Key name | Status |
+|---|---|---|---|
+| Oura Ring | account sync | `oura_token` | checked against provider docs |
+| Fitbit / Pixel Watch | account sync | `fitbit_token` | checked against provider docs |
+| Whoop | account sync | `whoop_token` | written from docs, not yet tried |
+| Withings | account sync | `withings_token` | written from docs, not yet tried |
+| Ultrahuman Ring | account sync | `ultrahuman_token` | written from docs, not yet tried |
+| Polar | account sync | `polar_token` | written from docs, not yet tried |
+| Strava | account sync | `strava_token` | written from docs, not yet tried |
+| Google Fit | account sync | `googlefit_token` | written from docs, not yet tried |
+| Phone push (Galaxy Watch, Pixel Watch, Wear OS via Health Connect) | phone push (Health Connect) | none needed | built; not tried with a real device |
+| Samsung Galaxy Watch | phone push (Health Connect) | none needed | built; not tried with a real device |
+| Noise, boAt, Fire-Boltt, Titan / Fastrack, Realme and OnePlus watches | phone push (Health Connect) | none needed | built; not tried with a real device |
+| Suunto | phone push (Health Connect) | none needed | built; not tried with a real device |
+| COROS | phone push (Health Connect) | none needed | built; not tried with a real device |
+| File import (Samsung Health, Apple Health, Fitbit, Garmin, Google Fit, Zepp / Mi, Whoop, Strava, Oura, CSV) | export file import | none needed | built; not tried with a real device |
+| Garmin | export file import | none needed | built; not tried with a real device |
+| Amazfit / Zepp, Xiaomi Mi Band | export file import | none needed | built; not tried with a real device |
+| Told to Jarvis | say it or type it | none needed | built; not tried with a real device |
+
+Export formats read: Samsung Health, Apple Health, Fitbit / Google Takeout, Google Fit Takeout, Garmin Connect, Zepp Life / Mi Fitness, Whoop, Oura, Strava, and a plain CSV.
+
+### Message channels (unified inbox)
+
+| Channel | How messages arrive | Status |
+|---|---|---|
+| Email (any IMAP account) | synced every 5 minutes | tested |
+| Telegram | through the connected bot | built |
+| Slack | synced with a token you add | checked against provider docs |
+| Discord | synced with a token you add | written from docs, not yet tried |
+| Microsoft Teams | synced with a token you add | written from docs, not yet tried |
+| Matrix / Element | synced with a token you add | written from docs, not yet tried |
+| Mattermost | synced with a token you add | written from docs, not yet tried |
+| Rocket.Chat | synced with a token you add | written from docs, not yet tried |
+| Zulip | synced with a token you add | written from docs, not yet tried |
+| WhatsApp | parser ready; needs a relay that can receive the service's webhook | — |
+| SMS / RCS | parser ready; needs a relay that can receive the service's webhook | — |
+| LINE | parser ready; needs a relay that can receive the service's webhook | — |
+| Signal | parser ready; needs a relay that can receive the service's webhook | — |
+| Facebook Messenger | parser ready; needs a relay that can receive the service's webhook | — |
+| Instagram direct messages | parser ready; needs a relay that can receive the service's webhook | — |
+| Viber | parser ready; needs a relay that can receive the service's webhook | — |
+| Google Chat | no usable API yet; listed with the reason | — |
+| iMessage | no usable API yet; listed with the reason | — |
+| WeChat | no usable API yet; listed with the reason | — |
+| KakaoTalk | no usable API yet; listed with the reason | — |
+| JioChat | no usable API yet; listed with the reason | — |
+
+### News
+
+27 public feeds are built in, ordered city → country → world (deepest for India), plus these keyed services:
+
+| Service | Key name | Status |
+|---|---|---|
+| NewsData.io | `newsdata_key` | written from docs, not yet tried |
+| GNews | `gnews_key` | checked against provider docs |
+| Currents | `currents_key` | checked against provider docs |
+| Mediastack | `mediastack_key` | written from docs, not yet tried |
+| NewsAPI.org | `newsapi_key` | checked against provider docs |
+| The Guardian | `guardian_key` | written from docs, not yet tried |
+| The New York Times | `nyt_key` | written from docs, not yet tried |
+
+### Phone calls
+
+Chosen by the country code of the number being called (+91 tries Exotel and Plivo first).
+
+| Service | Key names | Status |
+|---|---|---|
+| Twilio | `twilio_sid`, `twilio_token`, `twilio_number` | checked against provider docs |
+| Plivo | `plivo_auth_id`, `plivo_auth_token`, `plivo_number`, `plivo_phlo_id`, `plivo_answer_url` | written from docs, not yet tried |
+| Exotel | `exotel_sid`, `exotel_key`, `exotel_token`, `exotel_number`, `exotel_app_id`, `exotel_subdomain` | written from docs, not yet tried |
+| Vonage | `vonage_app_id`, `vonage_private_key`, `vonage_number` | checked against provider docs |
+| Telnyx | `telnyx_key`, `telnyx_connection_id`, `telnyx_number`, `telnyx_texml_url` | written from docs, not yet tried |
+| Sinch | `sinch_key`, `sinch_secret`, `sinch_number` | checked against provider docs |
+| Windows Phone Link / FaceTime | none needed | fallback: dials, cannot speak a message |
+
+### Calendars
+
+Any calendar that offers a private iCal (ICS) address: Google Calendar, Outlook / Microsoft 365, iCloud, Samsung
+Calendar, Zoho, Proton and others. Paste the address into Settings → Keys as `calendar_ics_1` … `calendar_ics_5`.
+Recurring events, time zones, exceptions and cancelled events are handled. Built and unit-tested; not yet tried
+against a real account.
+
+### Speech
+
+| Use | Options |
+|---|---|
+| Speech to text | faster-whisper (on this computer), NVIDIA Parakeet, VoiceStudio (local, 646 languages), Wispr Flow dictation |
+| Text to speech | System voices, Edge TTS, VoiceStudio |
+
+### Smart home, and everything else
+
+Home Assistant covers lights, switches, climate and scenes. Any service with an MCP server can be added from the
+built-in catalogue or a community list, and its tools appear alongside the built-in ones.
+
+## Tested hardware
+
+| Machine | What was checked |
+|---|---|
+| **Windows 11 Home** laptop: Intel Core i5-12500H (12 cores), 16 GB RAM, NVIDIA RTX 3050 Laptop (4 GB VRAM), 1536×864 display | Everything is developed and run here: 618 automated tests, the HUD driven in a browser, weather, news feeds, the base map and the after-quit wake launch against live services |
+| **GitHub-hosted Windows runner** (`windows-latest`) | Automated tests, self-check, core start, and a clean install from the release bundle |
+| **GitHub-hosted Mac** (`macos-15`, Apple Silicon) | Automated tests, 12 real-desktop tests, self-check, HUD launch, and a clean install from the release bundle. **No person has used Jarvis on a Mac yet** — see [docs/MACOS.md](docs/MACOS.md) |
+
+Not yet tested on real hardware or accounts: any wearable (including the Galaxy Watch route), any keyed map,
+weather, news or call provider, Slack / Discord / Teams and the other channel connectors, calendar feeds, the
+phone web app on a real phone, and the microphone hearing the wake word while Jarvis is fully closed (the launch
+and hand-over after it were verified).
+
+Local models: only models of about 7B parameters or less are comfortable on a 4 GB GPU; cloud providers are
+selected automatically when a key is present.
+
 ## Architecture
 
 ```
@@ -276,7 +521,7 @@ JARVIS
 |   |-- Provider Router (8 providers, health tracking, fallback)
 |   |-- Policy Engine (tier enforcement, taint tracking)
 |   |-- Fast-Path Intent Matcher (instant commands)
-|   |-- Tool Registry (231 tools across 64 modules, pydantic validation)
+|   |-- Tool Registry (312 tools across 80 modules, pydantic validation)
 |   |-- Background Task Engine (SQLite, checkpointing)
 |   |-- Deep Research Pipeline (5-stage with verification)
 |   |-- Routine Engine (scheduled proactive tasks)
@@ -298,6 +543,23 @@ JARVIS
 ```
 
 ## Quick Start
+
+### Easiest: install from a release
+
+Download the bundle for your system from the [latest release](https://github.com/ankitjha67/JARVIS/releases/latest)
+and unzip it anywhere (on Windows, a short path such as `C:\Jarvis` or `D:\Jarvis`).
+
+- **Windows**: double-click `install\Install Jarvis (Windows).bat`. It asks before downloading anything, needs no
+  administrator rights, installs into the unzipped folder and adds Start Menu and Desktop shortcuts.
+  `install\Uninstall-Jarvis.ps1` removes the shortcuts again.
+- **macOS (Apple Silicon, beta)**: double-click `install/install-macos.command`. If macOS refuses to open it,
+  right-click it and choose Open, or run `xattr -dr com.apple.quarantine .` in the folder from Terminal.
+
+The bundles include the built display, so Node.js is not needed. The first install downloads Python packages
+(about 3 GB, mostly speech and OCR models' runtimes) and takes several minutes. Each bundle is installed and
+started on a clean Windows and Mac machine by CI before it is published.
+
+To build from source instead, follow the steps below.
 
 ### 1. Install Prerequisites
 
@@ -353,6 +615,9 @@ Checks every platform feature (key store, shell, clipboard, windows, audio, scre
 | "All providers failed" | Open Settings → ensure your LLM is running and the model is loaded. Run `uv run jarvis --doctor` for details. |
 | LM Studio connected but chat fails | Upgrade LM Studio to the latest version. If the problem persists, pin your model name in Jarvis Settings. |
 | Window closed and JARVIS is gone | On Windows it minimizes to the tray — look for the icon near the clock. |
+| Wake word does nothing after quitting | Check Settings → Voice (wake word on) and Settings → Background (keep listening after quit). The listener shows its own icon near the clock; `data\sentinel.log` records what the microphone picked up (numbers only, never words). |
+| Weather shows the wrong city | IP-based location can be off by a city. Set `location` in Settings. |
+| Jarvis says it cannot do something it should | Only likely tools are offered per request. Ask again naming the task, or set `tool_selection` to `all` in Settings. |
 
 ### Hotkeys
 
@@ -360,6 +625,7 @@ Checks every platform feature (key store, shell, clipboard, windows, audio, scre
 |---------|-------|--------|
 | Ctrl+Alt+J | Ctrl+Option+J | Summon JARVIS and focus the command bar |
 | Ctrl+Alt+Backspace | Ctrl+Option+Delete | Kill switch: cancel all runs, deny pending approvals |
+| Ctrl+1 … Ctrl+7 | same | Console, Audit, Repair, Settings, Runs, Desk, Weather |
 
 ### Run Center and document review
 
@@ -424,7 +690,11 @@ JARVIS/
 |   |-- gateway.py        # Hub class, WebSocket server, lifecycle
 |   |-- orchestrator.py   # Agent loop, tool dispatch
 |   |-- providers/        # LLM provider implementations
-|   |-- tools/            # 231 tools across 64 modules
+|   |-- tools/            # 312 tools across 80 modules
+|   |-- desk.py           # The Desk snapshot and briefing
+|   |-- weather_providers.py, maps.py, health.py, channels.py, news_sources.py, call_providers.py   # provider layers
+|   |-- phone.py          # Paired phone web app (home network, off by default)
+|   |-- sentinel.py       # Wake word after a full quit (Windows)
 |   |-- host/             # Operating-system layer (Windows, macOS)
 |   |-- doctor.py         # `jarvis --doctor` self-check
 |   |-- policy.py         # Tier enforcement, taint tracking
@@ -443,12 +713,14 @@ JARVIS/
 |   |   |-- Onboarding.tsx # First-run onboarding wizard
 |   |   |-- Hud.tsx       # HUD layout and core visual
 |   |   |-- Console.tsx   # Console view
+|   |   |-- Desk.tsx, Weather.tsx, Traffic.tsx   # Desk, weather and map views
 |   |   |-- store.ts      # Zustand state management
 |   |   +-- ...
 |   +-- vite.config.ts
 |-- android/              # Companion app
 |   +-- app/src/main/java/com/jarvis/app/
-|-- tests/                # Test suite
+|-- install/              # Installers used by the release bundles
+|-- tests/                # Test suite (618 tests)
 +-- screenshots/          # HUD screenshots
 ```
 
