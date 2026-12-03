@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -46,6 +47,15 @@ def test_only_an_own_network_address_can_be_marked_local():
 
 
 # -- a stand-in for LM Studio / Ollama on the other machine ---------------------------------------------------
+
+class _QuietServer(ThreadingHTTPServer):
+    """The standard server looks up this machine's network name when it starts; on macOS that lookup raises the
+    "find devices on local networks" prompt, which then covers other apps. Nothing here needs the name."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
 
 class _Server:
     """Answers the calls Jarvis makes to a local runtime. `flavour` decides which "what is loaded" API exists."""
@@ -92,7 +102,7 @@ class _Server:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = _QuietServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/v1"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
