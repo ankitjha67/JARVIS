@@ -576,6 +576,11 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 
 **Changelog**
 
+- **1.6.1 — 2026-12-03** — **A local model on another computer (FR-P12, GitHub issue 6).**
+  - A custom endpoint can be marked as the user's own machine (`custom_providers.<id>.local`). The flag is honoured only for an address that cannot be public: a private, link-local or 100.64/10 address, a one-word machine name, or a home-network suffix (`config.own_network`, judged without a name lookup; enforced when the setting is saved and again when it is read).
+  - Such an endpoint is local in every respect: allowed in Local-only privacy mode, given the long first-reply wait, and not swept by the model tests. Jarvis asks the server what is already in memory (LM Studio `/api/v0/models`, Ollama `/api/ps`) and uses that model; with several models and none loaded it waits for the user to name one ("use the … model").
+  - Settings → API keys has a form for it: server type (LM Studio, Ollama, llama.cpp, vLLM, Jan, LocalAI, text-generation-webui, KoboldCpp, other), address and port. The Local-only description now says what it allows.
+  - Checked: 671 pytest pass, including real requests through the OpenAI-compatible adapter to a stand-in LM Studio and Ollama; the form operated in a browser. Not checked: an actual second machine.
 - **1.6.0 — 2026-12-02** — **Model choice by use, and switching by voice (FR-P9).**
   - Every tool-capable model is ranked per kind of request — acting with tools, short commands, code, analysis, images, long documents — from the live tool-call test, measured speed, release date (from the provider or the model id) and generation (an older generation of the same family is marked down). `providers/selector.py`: `use_case_for`, `ranking`, `picks`, `generation`, `superseded`.
   - Routing gains mode `best` (the best model for the request's use across every ready provider), `focus` (`balanced` | `fastest` | `smartest` | `latest`) and `pins` (a model the user asked for by name, per use or for all). A pinned model goes first and the usual routes still follow as fallback; privacy mode is enforced as before.

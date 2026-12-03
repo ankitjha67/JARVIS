@@ -100,7 +100,9 @@ def find_model(hub: Any, wanted: str) -> tuple[str, str]:
     if not words:
         raise ToolError("Say which model, for example 'Claude Opus', 'Gemini Flash' or 'the fastest model'.")
     privacy = hub.store.get_settings()["privacy_mode"]
-    statuses = [st for st in hub.router.statuses() if st.state == "ok"]
+    # A local server with several models and none loaded is waiting for exactly this choice.
+    statuses = [st for st in hub.router.statuses()
+                if st.state == "ok" or (st.local and st.state == "no_model" and st.models)]
     if words in (["local"], ["offline"], ["on", "device"]):
         local = [st for st in statuses if st.local and st.model]
         if not local:
@@ -208,6 +210,12 @@ async def model_switch(a: ModelSwitchArgs) -> dict:
             f"Now choosing the {said if said not in ('best', 'balanced') else 'best'} model for each kind of request."
     else:
         provider, model = find_model(hub, a.target)
+        chosen = next((st for st in hub.router.statuses() if st.id == provider), None)
+        if chosen is not None and chosen.state == "no_model":
+            # Nothing was loaded on that server, so this becomes its model (the same as picking it in Settings).
+            from ..gateway import validate_settings_patch
+
+            await asyncio.to_thread(hub.store.update_settings, validate_settings_patch({"models": {provider: model}}))
         if key == "*":
             pins = {"*": {"provider": provider, "model": model}}
         else:

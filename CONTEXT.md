@@ -125,6 +125,19 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-03 — 1.6.1: a local model on another computer (issue 6)
+
+**Done**
+- `config.own_network` / `on_this_computer`; `custom_specs` treats a flagged own-network endpoint as local. Validation in `gateway.validate_settings_patch` refuses the flag on a public address.
+- `OpenAICompatProvider.loaded_models` now serves any local endpoint (LM Studio and Ollama APIs); the router prefers a loaded model for every local runtime.
+- `model_switch` can name a model on a local server that has none loaded, and saves it as that server's model.
+- HUD: `Keys.tsx` form "A local model on another computer"; privacy wording in Settings and Onboarding.
+- Tests: `tests/test_lan_models.py` (24) with a threaded stand-in server.
+
+**Known gaps**
+- Never run against a real second machine. IPv6 addresses are not accepted by the settings validator.
+- Requests to the other machine are plain HTTP on the local network.
+
 ### 2026-12-02 (night) — 1.6.0: model choice by use, switching by voice
 
 **Done**

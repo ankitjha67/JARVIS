@@ -169,9 +169,10 @@ class Router:
             st.model = st.fast_model = pinned  # an explicit choice in Settings always wins
             self._plain_picks(st)
         elif spec.local:
-            if spec.id == "lmstudio" and isinstance(client, OpenAICompatProvider):
-                loaded = await client.loaded_models()
-                st.model = loaded[0] if loaded else (st.models[0] if len(st.models) == 1 else None)
+            loaded = await client.loaded_models() if isinstance(client, OpenAICompatProvider) else []
+            loaded = [m for m in loaded if m in st.models] or loaded
+            if loaded:
+                st.model = loaded[0]  # already in memory: no waiting, and nothing new is loaded on the server
             elif len(st.models) == 1:
                 st.model = st.models[0]
             st.fast_model = st.model
@@ -183,8 +184,10 @@ class Router:
             st.state = "ok"
         elif st.state != "testing":
             st.state = "no_model"
-            st.detail = st.detail or ("No model loaded — load one in LM Studio or choose one in Settings."
-                                      if spec.id == "lmstudio" else "Choose a model in Settings.")
+            st.detail = st.detail or (
+                "No model loaded — load one in LM Studio or choose one in Settings." if spec.id == "lmstudio"
+                else f"{len(st.models)} models and none loaded — load one on that machine, or say “use the … model”."
+                if spec.local and st.models else "Choose a model in Settings.")
         return st
 
     # -- automatic model selection ----------------------------------------------------------------

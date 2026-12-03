@@ -29,6 +29,7 @@ from .agents import AgentManager, PlanManager
 from .background_tasks import BackgroundTaskEngine, TaskRunner
 from .clipboard import ClipboardHistory
 from .confirmation import ConfirmationGate, UndoStack
+from .config import own_network
 from .config import (
     DATA_DIR,
     DB_PATH,
@@ -221,11 +222,17 @@ def validate_settings_patch(patch: dict[str, Any]) -> dict[str, Any]:
                     continue
                 if not (isinstance(pid, str) and NAME_RE.match(pid)) or pid in PROVIDER_BY_ID or pid in RESERVED_SECRETS:
                     raise ValueError("provider ids use lowercase letters, digits and underscore, and must not reuse a built-in name")
-                if not isinstance(cfg, dict) or not set(cfg) <= {"label", "base_url", "needs_key"}:
+                if not isinstance(cfg, dict) or not set(cfg) <= {"label", "base_url", "needs_key", "local"}:
                     raise ValueError(f"custom provider {pid}: invalid definition")
                 base = cfg.get("base_url")
                 if not (isinstance(base, str) and normalise_web_url(base) and len(base) <= 300):
                     raise ValueError(f"custom provider {pid}: base URL must be a plain http(s) address")
+                if "local" in cfg and not isinstance(cfg["local"], bool):
+                    raise ValueError(f"custom provider {pid}: local must be true or false")
+                if cfg.get("local") and not own_network(base):
+                    # Local-only mode trusts this flag, so it may only describe an address that cannot be public.
+                    raise ValueError(f"custom provider {pid}: only an address on this computer or your own network "
+                                     "can be marked as your own machine")
         elif key == "integrations":
             if not isinstance(value, dict) or not set(value) <= {"homeassistant", "telegram", "file_index", "clipboard",
                                                                    "screen_history"}:

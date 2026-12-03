@@ -13,6 +13,26 @@ const SPEECH_KEYS = [
   { id: 'elevenlabs', label: 'ElevenLabs', help: 'elevenlabs.io → Profile → API keys' },
 ];
 
+// Local model servers and the port each listens on by default. All speak the OpenAI-compatible API under /v1.
+const LOCAL_SERVERS: { id: string; label: string; port: number }[] = [
+  { id: 'lmstudio', label: 'LM Studio', port: 1234 }, { id: 'ollama', label: 'Ollama', port: 11434 },
+  { id: 'llamacpp', label: 'llama.cpp server', port: 8080 }, { id: 'vllm', label: 'vLLM', port: 8000 },
+  { id: 'jan', label: 'Jan', port: 1337 }, { id: 'localai', label: 'LocalAI', port: 8080 },
+  { id: 'textgen', label: 'text-generation-webui', port: 5000 }, { id: 'koboldcpp', label: 'KoboldCpp', port: 5001 },
+  { id: 'other', label: 'Other OpenAI-compatible server', port: 8000 },
+];
+// An address that can only be this computer or the user's own network: private and link-local ranges, the
+// 100.64/10 range VPNs such as Tailscale use, one-word machine names and home-network suffixes.
+export function isOwnNetwork(host: string): boolean {
+  const h = host.trim().toLowerCase();
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(h) || /\.(local|lan|home|internal|localdomain|home\.arpa|ts\.net)$/.test(h);
+}
+
 export function KeysSection({ settings }: { settings: SettingsT }) {
   const providers = useHud((s) => s.providers);
   const vault = useHud((s) => s.integrations?.vault ?? null);
@@ -20,6 +40,8 @@ export function KeysSection({ settings }: { settings: SettingsT }) {
   const [quickMsg, setQuickMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [cp, setCp] = useState({ id: '', label: '', base_url: '', key: '' });
   const [cpError, setCpError] = useState('');
+  const [lan, setLan] = useState({ kind: 'lmstudio', host: '', port: '1234', key: '' });
+  const [lanError, setLanError] = useState('');
   const [vk, setVk] = useState({ name: '', value: '' });
   const [vkError, setVkError] = useState('');
   const guess = quick.trim() ? detectProvider(quick.trim()) : null;
@@ -44,6 +66,22 @@ export function KeysSection({ settings }: { settings: SettingsT }) {
     if (!patch({ custom_providers: { [id]: { label: cp.label.trim() || id, base_url: cp.base_url.trim(), needs_key: !!key } } })) return;
     if (key) send({ type: 'secret.set', provider: id, value: key });
     setCp({ id: '', label: '', base_url: '', key: '' });
+  };
+
+  const addLan = () => {
+    const host = lan.host.trim().replace(/^https?:\/\//i, '').replace(/[/:].*$/, '');
+    const port = Number(lan.port);
+    if (!host) { setLanError('Enter the other computer’s address, for example 192.168.1.50 or its name on your network.'); return; }
+    if (!isOwnNetwork(host)) { setLanError('That is not an address on your own network. For a service on the internet, use “Custom model endpoints” below.'); return; }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) { setLanError('Port must be a number between 1 and 65535.'); return; }
+    const server = LOCAL_SERVERS.find((s) => s.id === lan.kind) ?? LOCAL_SERVERS[0];
+    let id = `lan_${host.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}`.slice(0, 28);
+    for (let n = 2; providers.some((p) => p.id === id) || settings.custom_providers[id]; n++) id = `${id.replace(/_\d+$/, '')}_${n}`;
+    const key = lan.key.trim();
+    setLanError('');
+    if (!patch({ custom_providers: { [id]: { label: `${server.label} on ${host}`.slice(0, 40), base_url: `http://${host}:${port}/v1`, needs_key: !!key, local: true } } })) return;
+    if (key) send({ type: 'secret.set', provider: id, value: key });
+    setLan({ kind: lan.kind, host: '', port: String(server.port), key: '' });
   };
 
   const addVault = () => {
@@ -99,6 +137,22 @@ export function KeysSection({ settings }: { settings: SettingsT }) {
         })}
       </ul>
 
+      <h3 className="card__sub">A local model on another computer</h3>
+      <p className="muted">Run LM Studio, Ollama or another local server on a second machine and use it from here. It counts as local: it works in Local-only privacy mode, gets the long wait a model needs to load, and Jarvis uses the model already loaded there rather than loading others. Requests travel over your own network to that machine and nowhere else.</p>
+      <form className="grid-form" onSubmit={(e) => { e.preventDefault(); addLan(); }}>
+        <div className="field"><label htmlFor="lan-kind">Server</label>
+          <select id="lan-kind" value={lan.kind} onChange={(e) => { const s = LOCAL_SERVERS.find((x) => x.id === e.target.value) ?? LOCAL_SERVERS[0]; setLan({ ...lan, kind: s.id, port: String(s.port) }); }}>
+            {LOCAL_SERVERS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </div>
+        <div className="field"><label htmlFor="lan-port">Port</label><input id="lan-port" type="text" inputMode="numeric" value={lan.port} onChange={(e) => setLan({ ...lan, port: e.target.value })} /></div>
+        <div className="field grid-form__wide"><label htmlFor="lan-host">Address of the other computer</label><input id="lan-host" type="text" spellCheck={false} value={lan.host} placeholder="192.168.1.50  or  gaming-pc" onChange={(e) => setLan({ ...lan, host: e.target.value })} /></div>
+        <div className="field grid-form__wide"><label htmlFor="lan-key">API key (only if you set one on that server)</label><input id="lan-key" type="password" autoComplete="off" spellCheck={false} value={lan.key} onChange={(e) => setLan({ ...lan, key: e.target.value })} /></div>
+        <button className="btn btn--primary" type="submit"><Plus size={14} aria-hidden="true" /> Add this computer</button>
+      </form>
+      {lanError && <p className="field__error" role="alert">{lanError}</p>}
+      <p className="muted">On the other machine the server must accept connections from the network: in LM Studio turn on “Serve on Local Network”; for Ollama set <code className="mono">OLLAMA_HOST=0.0.0.0</code>; for llama.cpp start it with <code className="mono">--host 0.0.0.0</code>. Allow the port through that machine’s firewall.</p>
+
       <h3 className="card__sub">Custom model endpoints</h3>
       <p className="muted">Any service with an OpenAI-compatible API: Together, Fireworks, DeepSeek, Mistral, xAI, a company gateway, or a server on this machine.</p>
       {customs.length > 0 && (
@@ -108,7 +162,7 @@ export function KeysSection({ settings }: { settings: SettingsT }) {
             return (
               <li key={id} className={`pcard pcard--${st?.state ?? 'unknown'}`}>
                 <div className="pcard__head">
-                  <h4>{cfg.label}</h4><span className="tag">{id}</span>
+                  <h4>{cfg.label}</h4><span className="tag">{id}</span>{cfg.local && <span className="tag">your network · local</span>}
                   <span className={`pcard__state pcard__state--${st?.state ?? 'unknown'}`}>{st?.state === 'ok' ? <><Check size={14} aria-hidden="true" />Ready · {st.model?.split('/').pop()}</> : st?.detail || st?.state || 'Checking…'}</span>
                   <button className="btn btn--icon btn--sm" aria-label={`Remove ${cfg.label}`}
                     onClick={() => { if (window.confirm(`Remove ${cfg.label} and its stored key?`)) { patch({ custom_providers: { [id]: null } }); send({ type: 'secret.set', provider: id, value: '' }); } }}><Trash2 size={14} aria-hidden="true" /></button>

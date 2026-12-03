@@ -123,14 +123,51 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 RESERVED_SECRETS = frozenset({p.id for p in PROVIDERS} | {"email"})
 
 
+_OWN_NAME_ENDINGS = (".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain", ".ts.net")
+
+
+def on_this_computer(url: str) -> bool:
+    return url.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]",
+                           "https://127.0.0.1", "https://localhost", "https://[::1]"))
+
+
+def own_network(url: str) -> bool:
+    """Is this address on this computer or the user's own network (never the public internet)?
+
+    Judged from the address as written, without a name lookup: a private, link-local, carrier-grade NAT
+    (Tailscale and similar) or unique-local IPv6 address, a single-word machine name, or a name ending in a
+    home-network suffix. A public name that happens to resolve inward does not count.
+    """
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    if not host:
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host == "localhost" or "." not in host or host.endswith(_OWN_NAME_ENDINGS)
+    return bool(ip.is_loopback or ip.is_private or ip.is_link_local
+                or (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")))
+
+
 def custom_specs(settings: dict[str, Any]) -> list[ProviderSpec]:
-    """User-defined OpenAI-compatible endpoints (FR-P11)."""
+    """User-defined OpenAI-compatible endpoints (FR-P11).
+
+    An endpoint counts as local when it is on this computer, or when the user has marked it as their own
+    machine (`local: true`) and its address is on their own network. Local endpoints are allowed in Local-only
+    privacy mode, get the long first-reply wait a cold model needs, and are not swept by the model tests.
+    """
     out = []
     for pid, cfg in (settings.get("custom_providers") or {}).items():
         if not isinstance(cfg, dict) or pid in PROVIDER_BY_ID or not NAME_RE.match(pid):
             continue
         base = str(cfg.get("base_url", ""))
-        local = base.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]"))
+        local = on_this_computer(base) or (bool(cfg.get("local")) and own_network(base))
         out.append(ProviderSpec(pid, str(cfg.get("label") or pid)[:40], "openai", base, local,
                                 bool(cfg.get("needs_key", True)), key_help="the key for this endpoint"))
     return out

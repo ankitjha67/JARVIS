@@ -94,19 +94,30 @@ class OpenAICompatProvider:
         return [i for i in ids if not any(h in i.lower() for h in _NON_CHAT_HINTS)]
 
     async def loaded_models(self) -> list[str]:
-        """LM Studio only: models currently in memory (avoids auto-loading a 17 GB model)."""
-        if self.spec.id != "lmstudio" or not self.spec.base_url:
+        """Local runtimes only: the models currently in memory, so Jarvis uses one of those instead of making
+        the server load another (which can mean many gigabytes). Understands LM Studio and Ollama, on this
+        computer or on another one; any other server answers nothing here and is handled by its model list."""
+        if not self.spec.local or not self.spec.base_url:
             return []
-        url = self.spec.base_url.replace("/v1", "/api/v0/models")
+        root = self.spec.base_url.rstrip("/").removesuffix("/v1")
         try:
             async with httpx.AsyncClient(timeout=3.0) as http:
-                resp = await http.get(url)
-                data = resp.json().get("data", [])
-        except (httpx.HTTPError, ValueError, KeyError):
+                resp = await http.get(f"{root}/api/v0/models")  # LM Studio
+                if resp.status_code == 200:
+                    data = resp.json().get("data", [])
+                    chat = [m for m in data if isinstance(m, dict) and m.get("type") in ("llm", "vlm")]
+                    loaded = [m["id"] for m in chat if m.get("state") in ("loaded", "ready", None)]
+                    if self.spec.id == "lmstudio":
+                        return loaded or [m["id"] for m in chat]
+                    return loaded
+                resp = await http.get(f"{root}/api/ps")  # Ollama: what is running now
+                if resp.status_code == 200:
+                    running = resp.json().get("models", [])
+                    return [str(m.get("name") or m.get("model")) for m in running
+                            if isinstance(m, dict) and (m.get("name") or m.get("model"))]
+        except (httpx.HTTPError, ValueError, KeyError, AttributeError):
             return []
-        loaded = [m["id"] for m in data if isinstance(m, dict) and m.get("type") in ("llm", "vlm")
-                  and m.get("state") in ("loaded", "ready", None)]
-        return loaded or [m["id"] for m in data if isinstance(m, dict) and m.get("type") in ("llm", "vlm")]
+        return []
 
     async def stream(
         self, model: str, system: str, messages: list[Message], tools: list[ToolSchema]

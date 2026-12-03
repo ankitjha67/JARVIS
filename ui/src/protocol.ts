@@ -28,7 +28,8 @@ export interface Settings {
   theme: ThemeId;
   email: { address: string; imap_host: string; imap_port: number; smtp_host: string; smtp_port: number };
   mcp_servers: Record<string, McpServerConfig | null>;
-  custom_providers: Record<string, { label: string; base_url: string; needs_key?: boolean } | null>;
+  // local: the user's own machine on their own network (allowed in Local-only mode)
+  custom_providers: Record<string, { label: string; base_url: string; needs_key?: boolean; local?: boolean } | null>;
 }
 
 export type McpServerConfig =

@@ -11,7 +11,7 @@ const STEPS = ['welcome', 'name', 'privacy', 'provider', 'theme', 'ready'] as co
 type Step = typeof STEPS[number];
 
 const PRIVACY: { id: PrivacyMode; name: string; help: string }[] = [
-  { id: 'local', name: 'Local only', help: 'Everything stays on this machine. Cloud providers are blocked.' },
+  { id: 'local', name: 'Local only', help: 'Everything stays on this machine (or a model server on your own network, if you add one). Cloud providers are blocked.' },
   { id: 'hybrid', name: 'Hybrid', help: 'Use local and cloud providers in your preferred order.' },
   { id: 'cloud', name: 'Cloud', help: 'Cloud providers only. Best quality for complex tasks.' },
 ];

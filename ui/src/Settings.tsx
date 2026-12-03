@@ -39,7 +39,7 @@ function initialTab(): Tab {
 }
 
 const PRIVACY: { id: PrivacyMode; name: string; help: string }[] = [
-  { id: 'local', name: 'Local only', help: 'Nothing leaves this machine. Cloud providers are refused by the core.' },
+  { id: 'local', name: 'Local only', help: 'Nothing leaves this machine, except to a computer on your own network that you added as a local model server. Cloud providers are refused by the core.' },
   { id: 'hybrid', name: 'Hybrid', help: 'Local and cloud providers, tried in your preferred order.' },
   { id: 'cloud', name: 'Cloud', help: 'Cloud providers only. Best quality for multi-step tasks.' },
 ];

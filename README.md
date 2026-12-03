@@ -349,7 +349,8 @@ tried** means nobody has run it with a real key or account yet. Reports from peo
 | Google Gemini | cloud | in Settings → Models |
 | OpenRouter | cloud | in Settings → Models |
 | Groq | cloud | in Settings → Models |
-| Any OpenAI-compatible endpoint | either | added under Settings → Models → Custom |
+| A local model on another computer (LM Studio, Ollama, llama.cpp, vLLM, Jan, LocalAI, text-generation-webui, KoboldCpp) | on your own network | none needed; added under Settings → API keys. Counts as local: works in Local-only mode |
+| Any OpenAI-compatible endpoint | cloud | added under Settings → API keys → Custom model endpoints |
 
 ### Maps and traffic
 
