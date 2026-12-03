@@ -152,23 +152,53 @@ async def test_the_tools_themselves_work_end_to_end(textedit):
     assert "TextEdit" in apps
 
 
-def test_zoom_changes_the_frame_and_close_removes_the_window(textedit):
-    win = _textedit_windows()[0]
-    mac.window_action(win, "maximize")
-    assert _wait(lambda: _textedit_windows()[0]["rect"] != win["rect"], timeout=10), "zoom did not change the frame"
-    # Close a window that has nothing unsaved: an edited document would, rightly, ask before closing.
+def _leave_evidence(label: str) -> str:
+    """For CI: a screenshot (uploaded as an artifact) and the windows TextEdit has, so a failure can be explained."""
+    shot = os.path.join(os.environ.get("JARVIS_DATA_DIR") or ".", "desktop-failure.png")
+    os.makedirs(os.path.dirname(shot) or ".", exist_ok=True)
+    subprocess.run(["/usr/sbin/screencapture", "-x", shot], check=False, timeout=30)
+    rows = [(w["title"], w["rect"], w["minimized"]) for w in _textedit_windows()]
+    print(f"{label}: TextEdit windows = {rows}")
+    return f"{label}; TextEdit windows: {rows}"
+
+
+def test_close_removes_the_window_and_zoom_changes_the_frame(textedit):
+    # Close first, zoom last. On current macOS the green button makes a window full screen, and a document opened
+    # while the app is full screen joins that window as a tab instead of getting a window of its own.
+    # The window closed is one with nothing unsaved: an edited document would, rightly, ask before closing.
     untouched = textedit / "untouched.txt"
     untouched.write_text("nothing to save", encoding="utf-8")
-    subprocess.run(["/usr/bin/open", "-a", "TextEdit", str(untouched)], check=True, timeout=60)
 
     def fresh() -> list[dict]:
         return [w for w in _textedit_windows() if "untouched" in w["title"]]
 
-    opened = _wait(fresh, timeout=30)
-    assert opened, [w["title"] for w in _textedit_windows()]
-    time.sleep(1.0)  # let the opening animation finish; a window mid-animation can drop out of one listing
-    mac.window_action(opened[0], "close")
-    assert _wait(lambda: not fresh(), timeout=10), "the window did not close"
+    opened = None
+    for _ in range(3):  # a busy machine can drop the request to open; asking again is harmless
+        subprocess.run(["/usr/bin/open", "-a", "TextEdit", str(untouched)], check=True, timeout=60)
+        opened = _wait(fresh, timeout=30, every=1)
+        if opened:
+            break
+    assert opened, _leave_evidence("the second document never got a window")
+
+    closed = False
+    for _ in range(3):
+        time.sleep(1.5)  # let the window settle: one that is still animating can ignore a click on its buttons
+        still = fresh()
+        if not still:
+            closed = True
+            break
+        mac.window_action(still[0], "close")  # the row is re-read each time, so its position is never stale
+        if _wait(lambda: not fresh(), timeout=10):
+            closed = True
+            break
+    assert closed, _leave_evidence("the window did not close")
+
+    win = _wait(_textedit_windows, timeout=15)
+    assert win, _leave_evidence("the first document's window is gone")
+    before = win[0]["rect"]
+    mac.window_action(win[0], "maximize")
+    changed = _wait(lambda: any(w["rect"] != before for w in _textedit_windows()), timeout=15)
+    assert changed, _leave_evidence("zoom did not change the frame")
 
 
 def test_volume_can_be_set_and_read_back():
