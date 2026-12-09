@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.jarvis.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.jarvis.app"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "0.8.1"
     }

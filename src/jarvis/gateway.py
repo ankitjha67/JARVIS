@@ -76,15 +76,33 @@ _SETTINGS_KEYS = {"onboarding_complete", "assistant_name", "privacy_mode", "rout
                   "theme", "persona", "response_style", "background", "tool_selection", "location", "desk", "phone"}
 
 
+def _lan_ip() -> str | None:
+    """This computer's private IPv4 address, or None."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
 def allowed_origins(port: int = PORT) -> set[str]:
     origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     if DEV:
         origins.update(DEV_ORIGINS)
+    lip = _lan_ip()
+    if lip:
+        origins.add(f"http://{lip}:{port}")
     return origins
 
 
 def allowed_hosts(port: int = PORT) -> set[str]:
-    return {f"127.0.0.1:{port}", f"localhost:{port}"}
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    lip = _lan_ip()
+    if lip:
+        hosts.add(f"{lip}:{port}")
+    return hosts
 
 
 def validate_settings_patch(patch: dict[str, Any]) -> dict[str, Any]:
@@ -1268,11 +1286,12 @@ def create_app(hub: Hub, port: int = PORT) -> FastAPI:
 
     @app.get("/api/pair")
     async def pair(request: Request) -> JSONResponse:
-        """Return the WebSocket token for mobile pairing. Loopback only."""
+        """Return the WebSocket token for mobile pairing."""
         host = request.headers.get("host", "")
         if host not in allowed_hosts(port):
             return JSONResponse({"error": "forbidden"}, status_code=403)
-        return JSONResponse({"token": hub.token, "version": __version__, "ws": f"ws://127.0.0.1:{port}/ws"})
+        req_host = host.rsplit(":", 1)[0]
+        return JSONResponse({"token": hub.token, "version": __version__, "ws": f"ws://{req_host}:{port}/ws"})
 
     @app.get("/api/map/tile/{layer}/{z}/{x}/{y}")
     async def map_tile(layer: str, z: int, x: int, y: int, request: Request) -> Response:

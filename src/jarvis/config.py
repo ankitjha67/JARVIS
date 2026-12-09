@@ -15,7 +15,7 @@ UI_DIST = ROOT / "ui" / "dist"
 DB_PATH = DATA_DIR / "jarvis.db"
 LOG_PATH = DATA_DIR / "jarvis.log"
 
-HOST = "127.0.0.1"  # loopback only (SEC-2)
+HOST = "0.0.0.0"  # all interfaces so the mobile app can connect; auth is token-based (SEC-2)
 PORT = int(os.environ.get("JARVIS_PORT", "47821"))
 DEV = os.environ.get("JARVIS_DEV") == "1"
 DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")

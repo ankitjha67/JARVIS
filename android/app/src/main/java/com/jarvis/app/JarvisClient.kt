@@ -25,7 +25,7 @@ class JarvisClient(private val scope: CoroutineScope) {
 
     private var ws: WebSocket? = null
     private var token: String = ""
-    private var wsUrl: String = "ws://127.0.0.1:47821/ws"
+    private var wsUrl: String = ""
 
     private val _state = MutableStateFlow(ConnectionState.DISCONNECTED)
     val state: StateFlow<ConnectionState> = _state
@@ -111,8 +111,9 @@ class JarvisClient(private val scope: CoroutineScope) {
     }
 
     private fun connectWs(host: String, port: Int) {
+        val url = wsUrl.ifEmpty { "ws://$host:$port/ws" }
         val request = Request.Builder()
-            .url(wsUrl)
+            .url(url)
             .header("Host", "$host:$port")
             .build()
 

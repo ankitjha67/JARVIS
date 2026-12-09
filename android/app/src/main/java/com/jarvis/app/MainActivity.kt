@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("jarvis_connection", Context.MODE_PRIVATE)
-        val host = prefs.getString("host", "192.168.1.100") ?: "192.168.1.100"
+        val host = prefs.getString("host", "192.168.29.250") ?: "192.168.29.250"
         val port = prefs.getInt("port", 47821)
         setContent {
             JarvisApp(
@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (jarvis.state.value != ConnectionState.CONNECTED &&
             jarvis.state.value != ConnectionState.CONNECTING) {
-            val host = prefs.getString("host", "192.168.1.100") ?: "192.168.1.100"
+            val host = prefs.getString("host", "192.168.29.250") ?: "192.168.29.250"
             val port = prefs.getInt("port", 47821)
             jarvis.connect(host, port)
         }
@@ -258,7 +258,8 @@ fun JarvisApp(
                 if (messages.isEmpty() && connectionState == ConnectionState.CONNECTED) {
                     item { EmptyState() }
                 }
-                items(messages, key = { "${it.timestamp}_${it.role}_${it.text.hashCode()}" }) { msg ->
+                items(messages.size, key = { i -> "${i}_${messages[i].timestamp}_${messages[i].role}" }) { i ->
+                    val msg = messages[i]
                     MessageBubble(msg)
                 }
                 if (agentState == "thinking" || agentState == "acting") {
@@ -417,7 +418,7 @@ fun ConnectionSettingsSheet(
                 value = host,
                 onValueChange = { host = it },
                 label = { Text("Host / IP Address", color = c.textDim) },
-                placeholder = { Text("192.168.1.100", color = c.textDim.copy(alpha = 0.4f)) },
+                placeholder = { Text("192.168.29.250", color = c.textDim.copy(alpha = 0.4f)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -464,7 +465,7 @@ fun ConnectionSettingsSheet(
             Button(
                 onClick = {
                     val port = portText.toIntOrNull() ?: 47821
-                    onConnect(host.trim().ifEmpty { "192.168.1.100" }, port)
+                    onConnect(host.trim().ifEmpty { "192.168.29.250" }, port)
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(12.dp),
