@@ -78,7 +78,8 @@ def main() -> None:
 
     # A fixed token is honoured only for development so the Vite dev server can reconnect across restarts.
     token = os.environ.get("JARVIS_TOKEN") or pysecrets.token_urlsafe(32)
-    url = f"http://{HOST}:{PORT}/#t={token}"
+    hud_host = "127.0.0.1" if HOST == "0.0.0.0" else HOST
+    url = f"http://{hud_host}:{PORT}/#t={token}"
 
     window_ref: dict[str, Any] = {}
     background: dict[str, Any] = {"quitting": False, "told": False, "icon": None}

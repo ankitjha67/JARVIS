@@ -966,6 +966,77 @@ input:disabled { opacity: 0.5; }
 .desk-hbars i { height: 6px; background: var(--line); } .desk-hbars i b { display: block; height: 100%; background: linear-gradient(90deg, var(--ion-deep), var(--ion-bright)); transform-origin: left; animation: draw 700ms var(--ease-out) both; }
 .desk-hbars em { font-style: normal; text-align: right; color: var(--text); }
 
+/* ---- Security View --------------------------------------------------------------------------- */
+.security-view { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4) 0; }
+.sec-banner { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); font: 700 13px/1 var(--font-display); letter-spacing: 0.18em; text-transform: uppercase; border-left: 3px solid; animation: slideIn 500ms var(--ease-out) both; }
+.sec-banner--ok { color: var(--ok); border-color: var(--ok); background: rgba(79, 227, 161, 0.06); }
+.sec-banner--amber { color: var(--amber); border-color: var(--amber); background: var(--amber-wash); }
+.sec-banner--danger { color: var(--danger); border-color: var(--danger); background: var(--danger-wash); animation: slideIn 500ms var(--ease-out) both, pulse-danger 1.5s ease-in-out infinite; }
+@keyframes pulse-danger { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
+.sec-banner__sub { font: 400 10px var(--font-mono); letter-spacing: 0.08em; opacity: 0.6; margin-left: auto; }
+
+.security-view__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.sec-block { min-width: 0; }
+.sec-block--events { grid-column: 1 / -1; }
+
+/* Threat radar */
+.threat-radar { aspect-ratio: 1; max-height: 260px; margin: 0 auto; }
+.threat-radar__canvas { width: 100%; height: 100%; }
+
+/* Stats */
+.sec-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.sec-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--s3); border: 1px solid var(--line); background: var(--panel); }
+.sec-stat__icon { color: var(--ion); }
+.sec-stat__value { font: 700 20px var(--font-display); color: var(--text); letter-spacing: 0.04em; }
+.sec-stat__label { font: 500 9px var(--font-mono); color: var(--text-faint); letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Network ring */
+.net-ring { aspect-ratio: 1; max-height: 200px; margin: 0 auto; }
+.net-ring__canvas { width: 100%; height: 100%; }
+.net-ring__list { list-style: none; display: grid; gap: 2px; margin-top: var(--s2); }
+.net-conn { display: grid; grid-template-columns: 60px 1fr 36px auto; gap: var(--s2); align-items: center; font: 500 10px var(--font-mono); color: var(--text-dim); padding: 2px 0; }
+.net-conn__proc { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-conn__addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-conn__proto { color: var(--text-faint); text-align: center; }
+.net-conn__state { text-transform: uppercase; letter-spacing: 0.06em; font-size: 9px; }
+.net-conn__state--established { color: var(--ok); }
+.net-conn__state--listening { color: var(--ion); }
+.net-conn__state--blocked { color: var(--danger); }
+.net-conn__state--suspicious { color: var(--danger); font-weight: 700; }
+
+/* Firewall bar */
+.fw-bar { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.fw-bar__port { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--line); font: 500 11px var(--font-mono); }
+.fw-bar__dot { width: 6px; height: 6px; border-radius: 50%; }
+.fw-bar__port--open .fw-bar__dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.fw-bar__port--closed .fw-bar__dot { background: var(--text-faint); }
+.fw-bar__port--filtered .fw-bar__dot { background: var(--amber); }
+.fw-bar__port--open { color: var(--ok); border-color: rgba(79, 227, 161, 0.3); }
+.fw-bar__port--closed { color: var(--text-dim); }
+.fw-bar__port--filtered { color: var(--amber); border-color: rgba(255, 181, 71, 0.2); }
+.fw-bar__num { letter-spacing: 0.04em; }
+.fw-legend { display: flex; gap: var(--s4); margin-top: var(--s2); font: 500 10px var(--font-mono); color: var(--text-faint); }
+.fw-legend__item { display: flex; align-items: center; gap: 4px; }
+.fw-legend__item i { display: block; width: 6px; height: 6px; border-radius: 50%; }
+.fw-legend__item--open i { background: var(--ok); }
+.fw-legend__item--closed i { background: var(--text-faint); }
+.fw-legend__item--filtered i { background: var(--amber); }
+
+/* Security events */
+.sec-events { list-style: none; display: grid; gap: 1px; max-height: 320px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.sec-event { display: grid; grid-template-columns: 18px 60px 80px 1fr auto; gap: var(--s2); align-items: center; padding: 4px var(--s2); font: 500 10px var(--font-mono); color: var(--text-dim); border-bottom: 1px solid var(--line); animation: slideIn 300ms var(--ease-out) both; }
+.sec-event__icon { display: flex; align-items: center; }
+.sec-event--info .sec-event__icon { color: var(--ion); }
+.sec-event--warning .sec-event__icon { color: var(--amber); }
+.sec-event--threat .sec-event__icon { color: var(--danger); }
+.sec-event--blocked .sec-event__icon { color: var(--ok); }
+.sec-event--threat { background: var(--danger-wash); color: var(--text); }
+.sec-event--warning { background: var(--amber-wash); }
+.sec-event__time { color: var(--text-faint); }
+.sec-event__cat { text-transform: uppercase; letter-spacing: 0.06em; font-size: 9px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-event__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.sec-event__src { color: var(--text-faint); font-size: 9px; }
+
 .health-sleep figcaption, .health-spark figcaption, .traffic-roads figcaption { display: flex; align-items: baseline; gap: var(--s2); font: 600 10px/1.8 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint); }
 .health-sleep figcaption span { margin-left: auto; letter-spacing: 0.04em; text-transform: none; }
 .health-sleep figcaption i { display: inline-block; width: 8px; height: 8px; margin-left: var(--s2); }

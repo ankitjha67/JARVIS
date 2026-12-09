@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ClipboardList, CloudSun, LayoutDashboard, ListChecks, Minus, Settings as Cog, Square, TerminalSquare, WifiOff, Wrench, X } from 'lucide-react';
+import { ClipboardList, CloudSun, LayoutDashboard, ListChecks, Minus, Settings as Cog, Shield, Square, TerminalSquare, WifiOff, Wrench, X } from 'lucide-react';
 import { AuditView } from './Audit';
 import { Console } from './Console';
 import { DeskView } from './Desk';
@@ -7,6 +7,7 @@ import { Backdrop, Scramble } from './Hud';
 import { Onboarding } from './Onboarding';
 import type { AgentState } from './protocol';
 import { RepairView } from './Repair';
+import { SecurityView } from './Security';
 import { RunsView } from './Runs';
 import { SettingsView } from './Settings';
 import { send } from './socket';
@@ -22,6 +23,7 @@ const NAV: { id: View; label: string; icon: typeof Cog; key: string }[] = [
   { id: 'console', label: 'Console', icon: TerminalSquare, key: '1' },
   { id: 'desk', label: 'Desk', icon: LayoutDashboard, key: '6' },
   { id: 'weather', label: 'Weather', icon: CloudSun, key: '7' },
+  { id: 'security', label: 'Security', icon: Shield, key: '8' },
   { id: 'audit', label: 'Audit', icon: ClipboardList, key: '2' },
   { id: 'repair', label: 'Repair', icon: Wrench, key: '3' },
   { id: 'settings', label: 'Settings', icon: Cog, key: '4' },
@@ -152,7 +154,7 @@ export function App() {
       <div className="body">
         <Rail />
         <div id="view-root" className="view-root" tabIndex={-1}>
-          {view === 'console' ? <Console /> : view === 'desk' ? <DeskView /> : view === 'weather' ? <WeatherView /> : view === 'audit' ? <AuditView /> : view === 'repair' ? <RepairView /> : view === 'runs' ? <RunsView /> : <SettingsView />}
+          {view === 'console' ? <Console /> : view === 'desk' ? <DeskView /> : view === 'weather' ? <WeatherView /> : view === 'security' ? <SecurityView /> : view === 'audit' ? <AuditView /> : view === 'repair' ? <RepairView /> : view === 'runs' ? <RunsView /> : <SettingsView />}
         </div>
       </div>
     </div>

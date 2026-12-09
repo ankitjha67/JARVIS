@@ -4,7 +4,7 @@ import type {
   AgentState, ApprovalRequest, AuditItem, CalibrationItem, Fault, Integrations, ProviderStatus, Recovery, RunPage, ServerMessage, Settings, Telemetry, Tier, ToolStatus, VoiceTraining,
 } from './protocol';
 
-export type View = 'console' | 'desk' | 'weather' | 'audit' | 'repair' | 'settings' | 'runs';
+export type View = 'console' | 'desk' | 'weather' | 'security' | 'audit' | 'repair' | 'settings' | 'runs';
 export type Conn = 'connecting' | 'online' | 'offline' | 'rejected';
 
 export type TranscriptItem =

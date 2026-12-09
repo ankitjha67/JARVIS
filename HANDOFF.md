@@ -1,0 +1,149 @@
+# Jarvis Development Handoff -- Session 2026-12-09
+
+## Session Summary
+
+This session fixed the HUD display bug, built a Security monitoring view, translated 185 community skills from agentskills.io format, integrated MiroFish as a prediction module, and documented everything for the next LLM to continue.
+
+### Completed
+
+1. **HUD URL fix** -- The WebView2 was loading `http://0.0.0.0:47821/` which browsers reject. Fixed in `src/jarvis/__main__.py:81` to use `127.0.0.1` when HOST is `0.0.0.0`.
+
+2. **Security view** -- Built `ui/src/Security.tsx` with:
+   - Animated threat radar canvas (sweep line, event blips, pulse rings)
+   - Shield status dashboard (blocked, scanned, connections, online status)
+   - Network connection ring visualization
+   - Firewall port status bar (open/closed/filtered)
+   - Live security events feed with severity icons
+   - Added `'security'` to View type in store.ts, nav entry in App.tsx (Shield icon, Ctrl+8), CSS in styles.css
+   - Uses mock data -- ready to wire to real backend endpoint
+
+3. **Skills translator** -- Built `tools/skill_translator.py`:
+   - Parses agentskills.io SKILL.md (YAML frontmatter) and Jarvis native format
+   - Translates to both Claude Code format (`~/.claude/skills/`) and Jarvis native format (`data/skills/`)
+   - Cloned and translated 185 skills from NousResearch/hermes-agent
+   - open-jarvis/openjarvis had 0 SKILL.md files (skills are referenced by name, not shipped)
+   - VoltAgent/awesome-openclaw-skills is a curated index (links to clawhub.ai), no SKILL.md files
+
+4. **MiroFish integration** -- Cloned to `vendor/mirofish/`, created:
+   - `src/jarvis/tools/mirofish_tools.py` -- 5 tools: build_graph, simulate, status, report, chat
+   - `data/skills/mirofish_prediction/SKILL.md` -- Jarvis skill with triggers and workflow
+   - Config entries in `src/jarvis/config.py` (MIROFISH_DIR, MIROFISH_URL)
+
+### Pending (for next session)
+
+1. **Revamped Jarvis mobile app design** -- User wants a redesigned Android app that can control Jarvis from anywhere. Reference videos to study:
+   - https://www.instagram.com/reel/De37OfEOKdV/
+   - https://www.instagram.com/reel/DfQWuxWTUul/
+   - https://www.instagram.com/reel/DfP_e2VTmSq/
+   - https://www.instagram.com/reel/DfNYCxcyBvC/
+   - https://www.instagram.com/reel/De7Jq9COLax/
+   - https://www.instagram.com/reel/Dey02mMBUsT/
+   - Plus 12 earlier reels studied in this session (features catalogued -- existing HUD already exceeds most)
+
+2. **Wire Security view to real data** -- Currently uses mock data. Need to:
+   - Add a telemetry endpoint in gateway.py for real security events
+   - Add security event protocol messages in protocol.ts/protocol.py
+   - Pull real network connections, firewall status, and threat data
+
+3. **MiroFish setup** -- Needs .env file with LLM_API_KEY and ZEP_API_KEY in `vendor/mirofish/`, Node 18+ installed, `npm run setup:all` run once
+
+4. **News integration** -- Get all free news APIs and RSS feeds:
+   - **India (separate region)**: Google News India, Yahoo News India, Times of India RSS, NDTV, The Hindu, Indian Express, Hindustan Times, Economic Times, Mint, Business Standard, IANS, PTI feeds
+   - **Free APIs**: NewsAPI.org (free tier), GNews.io, Currents API, MediaStack, NewsData.io, The Guardian API, NYT API
+   - **Global RSS by region**: BBC (UK/World), Reuters, AP News, Al Jazeera (Middle East), NHK (Asia), Deutsche Welle (Europe), ABC Australia, France24, TASS (Russia), Xinhua (China), Africa News
+   - Divide into regions: India, South Asia, East Asia, Middle East, Europe, Americas, Africa, Oceania
+   - Wire into Jarvis digest/briefing system
+
+5. **Commit all changes** -- HUD fix, Security view, skills translator, MiroFish integration
+
+---
+
+## Architecture Overview
+
+### Tech Stack
+- **Backend**: Python 3.12, FastAPI/uvicorn, SQLite, WebSocket protocol
+- **Frontend**: React 18 + TypeScript + Zustand store + Canvas2D animations + Vite
+- **Android**: Kotlin/Jetpack Compose, OkHttp WebSocket, multi-host fallback
+- **Desktop**: pywebview (WebView2 on Windows), Win32 tray icon
+- **Networking**: Tailscale for mobile data (PC: 100.71.190.127, phone: 100.81.123.58)
+
+### Key Files
+
+| File | Purpose |
+|------|---------|
+| `src/jarvis/__main__.py` | Entry point, tray icon, HUD window |
+| `src/jarvis/gateway.py` | FastAPI app, WebSocket handler, static file serving |
+| `src/jarvis/config.py` | All configuration constants |
+| `src/jarvis/protocol.py` | Server-side wire protocol |
+| `src/jarvis/skills.py` | SkillRegistry -- keyword matching, system prompt injection |
+| `src/jarvis/tools/` | 70+ tool modules (each has Args model + @tool decorator) |
+| `ui/src/App.tsx` | Main app, navigation, view switching |
+| `ui/src/Core.tsx` | Particle sphere visualization (450 lines) |
+| `ui/src/Hud.tsx` | Canvas components: Backdrop, Radar, NetWave, etc. |
+| `ui/src/Security.tsx` | Security monitoring view (NEW) |
+| `ui/src/store.ts` | Zustand state, View type, reduce() pure reducer |
+| `ui/src/protocol.ts` | TypeScript wire protocol (30+ message types) |
+| `ui/src/styles.css` | CSS tokens, 3 themes (Ion/Holographic/Sovereign) |
+| `android/` | Kotlin mobile app |
+| `tools/skill_translator.py` | agentskills.io to Claude Code/Jarvis translator (NEW) |
+
+### Wire Protocol
+- WebSocket on port 47821 with token auth (hash fragment)
+- `ServerMessage` union type: 30+ message types (telemetry, agent state, avatar, weather, etc.)
+- `ClientMessage` union type: user.message, settings.set, approval.respond, etc.
+- Protocol version 1, mirrored between Python and TypeScript
+
+### View System
+```
+type View = 'console' | 'desk' | 'weather' | 'security' | 'audit' | 'repair' | 'settings' | 'runs';
+```
+
+### Skill System
+- Jarvis native: `data/skills/<name>/SKILL.md` with `# Name`, `Trigger:`, `Description:`, `Auto:`
+- Matched by keyword substring in `SkillRegistry.match()`, injected into system prompt
+- Claude Code: `~/.claude/skills/<name>/SKILL.md` with YAML frontmatter
+
+### Themes
+- **Ion** (default): blue (#38b6ff)
+- **Holographic**: cyan (#00f0ff)
+- **Sovereign**: gold (#f2ca50)
+
+---
+
+## How to Pick Up
+
+### Dev Environment
+```
+# Start Jarvis (from E:\Python\Jarvis)
+uv run python -m jarvis
+
+# UI dev server (hot reload)
+cd ui && npm run dev
+
+# Build UI for production
+cd ui && npm run build
+
+# Run skills translator
+python tools/skill_translator.py clone-and-translate
+
+# Start MiroFish (requires .env setup first)
+cd vendor/mirofish && npm run dev
+```
+
+### Key Commands
+- HUD opens automatically on start (pywebview window)
+- Tray icon: right-click for menu, double-click to show HUD
+- WebSocket: `ws://127.0.0.1:47821/ws` with token auth
+- Android: connects via LAN or Tailscale with multi-host fallback
+
+---
+
+## Key Decisions and Preferences
+
+- **Cinematic, motion-rich HUD** -- not boxed dashboards. Canvas animations, particle effects, sweep radars
+- **Auto-pick best cloud models** -- don't ask user which model, just use the best available
+- **India-first, multi-provider** -- every integration category needs several providers; Indian ones primary, global ones available
+- **Never write inspiration names** in code, docs, commits, branches, PRs
+- **C: drive nearly full** -- keep caches/data/toolchains on E:; machine has 16 GB RAM, 4 GB VRAM
+- **Security view uses mock data** -- decision to ship with realistic mock data first, wire to real backend later
+- **Skills translator outputs dual format** -- both Claude Code and Jarvis native from same source
