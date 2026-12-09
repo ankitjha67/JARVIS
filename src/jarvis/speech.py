@@ -63,6 +63,8 @@ STT_ENGINES: tuple[Engine, ...] = (
            note="FREE: 5 hours/month. Key: azure_speech"),
     Engine("nvidia", "NVIDIA · Parakeet TDT 0.6B v2", "riva", "parakeet-tdt-0.6b-v2",
            note="Uses your NVIDIA key. English, with punctuation; about half a second per request."),
+    Engine("fish_audio", "Fish Audio · Transcribe 2 Pro", "fish", "transcribe-2-pro",
+           note="Key: fish_audio"),
     Engine("voicestudio", "VoiceStudio · OmniVoice (local, 646 languages)", "voicestudio", "",
            note="FREE: fully local, multilingual. No key needed. Install VoiceStudio separately."),
 )
@@ -83,13 +85,15 @@ TTS_ENGINES: tuple[Engine, ...] = (
            note="$200 free credit. Key: deepgram"),
     Engine("elevenlabs", "ElevenLabs · Flash v2.5", "elevenlabs", "eleven_flash_v2_5", "JBFqnCBsd6RMkjVDRZzb",
            note="Key: elevenlabs"),
+    Engine("fish_audio", "Fish Audio · S3 Pro TTS", "fish", "s3-pro", "",
+           note="High quality, multilingual. Key: fish_audio"),
     Engine("nvidia", "NVIDIA Magpie TTS (gRPC only, not HTTP)", "unavailable"),
     Engine("voicestudio", "VoiceStudio · OmniVoice TTS (local, voice cloning)", "voicestudio", "",
            note="FREE: fully local. No key needed. Install VoiceStudio separately."),
 )
 
-STT_FALLBACK_ORDER = ["groq", "nvidia", "voicestudio", "deepgram", "openai", "assemblyai", "google_cloud", "azure", "elevenlabs", "local"]
-TTS_FALLBACK_ORDER = ["edge_tts", "piper", "voicestudio", "groq", "openai", "deepgram", "elevenlabs", "system"]
+STT_FALLBACK_ORDER = ["groq", "nvidia", "voicestudio", "deepgram", "openai", "fish_audio", "assemblyai", "google_cloud", "azure", "elevenlabs", "local"]
+TTS_FALLBACK_ORDER = ["edge_tts", "piper", "voicestudio", "groq", "openai", "fish_audio", "deepgram", "elevenlabs", "system"]
 
 
 def _engine(engines: tuple[Engine, ...], engine_id: str, settings: dict[str, Any]) -> tuple[Engine, str] | None:
@@ -255,6 +259,14 @@ def _transcribe_one(pcm: Any, engine_id: str, settings: dict[str, Any], model: s
                                  files={"file": ("request.wav", wav, "audio/wav")},
                                  data={"model_id": model, "language_code": "en"}), "transcription")
             return str(r.json().get("text", "")).strip()
+        if engine.kind == "fish":
+            if not key:
+                raise RuntimeError("no key saved for fish_audio")
+            r = _check(http.post("https://api.fish.audio/v1/asr",
+                                 headers={"Authorization": f"Bearer {key}", "model": model or "transcribe-2-pro"},
+                                 files={"audio": ("request.wav", wav, "audio/wav")},
+                                 data={"language": "en", "ignore_timestamps": "true"}), "transcription")
+            return str(r.json().get("text", "")).strip()
         if engine.kind == "assemblyai":
             if not key:
                 raise RuntimeError("no key saved for assemblyai")
@@ -414,6 +426,17 @@ def _synthesize_one(text: str, engine_id: str, settings: dict[str, Any], model: 
             r = _check(http.post("https://api.deepgram.com/v1/speak", headers={"Authorization": f"Token {key}"},
                                  params={"model": voice or model, "encoding": "linear16", "container": "wav",
                                          "sample_rate": "24000"}, json={"text": text}), "speech")
+            return bytes(r.content)
+        if engine.kind == "fish":
+            if not key:
+                raise RuntimeError("no key saved for fish_audio")
+            body: dict[str, Any] = {"text": text, "format": "wav", "sample_rate": 24000}
+            if voice:
+                body["reference_id"] = voice
+            r = _check(http.post("https://api.fish.audio/v1/tts",
+                                 headers={"Authorization": f"Bearer {key}", "model": model or "s3-pro",
+                                          "Content-Type": "application/json"},
+                                 json=body), "speech")
             return bytes(r.content)
         if engine.kind == "elevenlabs":
             if not key:

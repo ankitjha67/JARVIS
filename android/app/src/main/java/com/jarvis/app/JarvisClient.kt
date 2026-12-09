@@ -16,6 +16,46 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+data class DeskData(
+    val briefing: String = "",
+    val todos: List<TodoItem> = emptyList(),
+    val todoDone: Int = 0,
+    val todoCount: Int = 0,
+    val messages: List<InboxMsg> = emptyList(),
+    val unread: Int = 0,
+    val feeds: List<FeedItem> = emptyList(),
+    val memos: List<MemoItem> = emptyList()
+)
+data class TodoItem(val id: String, val text: String, val done: Boolean = false, val due: String = "")
+data class InboxMsg(val id: String, val from: String, val subject: String, val snippet: String, val at: String, val read: Boolean)
+data class FeedItem(val title: String, val source: String, val url: String, val at: String)
+data class NewsItem(val title: String, val summary: String, val url: String, val source: String,
+                    val feed: String, val severity: String, val kind: String, val time: String)
+data class MemoItem(val id: String, val label: String, val duration: String, val at: String)
+
+data class WeatherData(
+    val location: String = "",
+    val temp: Double = 0.0,
+    val feelsLike: Double = 0.0,
+    val condition: String = "",
+    val humidity: Int = 0,
+    val wind: Double = 0.0,
+    val windDir: String = "",
+    val aqi: Int = 0,
+    val aqiLabel: String = "",
+    val unit: String = "metric",
+    val sunrise: String = "",
+    val sunset: String = ""
+)
+
+data class SecurityData(
+    val level: String = "clear",
+    val events: List<SecurityEvent> = emptyList(),
+    val connections: List<NetConn> = emptyList()
+)
+data class SecurityEvent(val id: Int, val severity: String, val category: String, val source: String, val detail: String, val at: String)
+data class NetConn(val process: String, val remote: String, val port: Int, val state: String, val bytes: Long)
+
 class JarvisClient(private val scope: CoroutineScope) {
 
     private val client = OkHttpClient.Builder()
@@ -41,6 +81,18 @@ class JarvisClient(private val scope: CoroutineScope) {
 
     private val _theme = MutableStateFlow("ion")
     val theme: StateFlow<String> = _theme
+
+    private val _desk = MutableStateFlow(DeskData())
+    val desk: StateFlow<DeskData> = _desk
+
+    private val _weather = MutableStateFlow(WeatherData())
+    val weather: StateFlow<WeatherData> = _weather
+
+    private val _security = MutableStateFlow(SecurityData())
+    val security: StateFlow<SecurityData> = _security
+
+    private val _news = MutableStateFlow<List<NewsItem>>(emptyList())
+    val news: StateFlow<List<NewsItem>> = _news
 
     private var currentDelta = StringBuilder()
     private var currentRunId = ""
@@ -207,6 +259,18 @@ class JarvisClient(private val scope: CoroutineScope) {
                 "notice" -> {
                     // Silently handle notices
                 }
+                "desk" -> {
+                    parseDeskData(msg)
+                }
+                "weather" -> {
+                    parseWeatherData(msg)
+                }
+                "audit.page" -> {
+                    parseSecurityData(msg)
+                }
+                "integrations", "connections" -> {
+                    // Connection status updates
+                }
             }
         } catch (_: Exception) {
             // Ignore parse errors for unknown message types
@@ -262,5 +326,134 @@ class JarvisClient(private val scope: CoroutineScope) {
         val msg = JSONObject().apply { put("type", "conversation.new") }
         ws?.send(msg.toString())
         _messages.value = emptyList()
+    }
+
+    fun requestDesk(fresh: Boolean = false) {
+        val msg = JSONObject().apply {
+            put("type", "desk.get")
+            put("fresh", fresh)
+        }
+        ws?.send(msg.toString())
+    }
+
+    fun requestWeather(location: String = "", fresh: Boolean = false) {
+        val msg = JSONObject().apply {
+            put("type", "weather.get")
+            put("location", location)
+            put("units", "metric")
+            put("fresh", fresh)
+        }
+        ws?.send(msg.toString())
+    }
+
+    fun requestAudit(limit: Int = 50) {
+        val msg = JSONObject().apply {
+            put("type", "audit.query")
+            put("limit", limit)
+        }
+        ws?.send(msg.toString())
+    }
+
+    fun deskAction(action: String, id: String = "", text: String = "") {
+        val msg = JSONObject().apply {
+            put("type", "desk.action")
+            put("action", action)
+            if (id.isNotEmpty()) put("id", id)
+            if (text.isNotEmpty()) put("text", text)
+        }
+        ws?.send(msg.toString())
+    }
+
+    private fun parseDeskData(msg: JSONObject) {
+        try {
+            val briefing = msg.optString("briefing", "")
+            val todosArr = msg.optJSONObject("todos")
+            val todos = mutableListOf<TodoItem>()
+            var todoDone = 0; var todoCount = 0
+            if (todosArr != null) {
+                todoDone = todosArr.optInt("done", 0)
+                todoCount = todosArr.optInt("count", 0)
+                val items = todosArr.optJSONArray("items")
+                if (items != null) for (i in 0 until items.length()) {
+                    val it = items.getJSONObject(i)
+                    todos.add(TodoItem(it.optString("id"), it.optString("text"), it.optBoolean("done", false), it.optString("due", "")))
+                }
+            }
+            val messagesArr = msg.optJSONObject("messages")
+            val inbox = mutableListOf<InboxMsg>()
+            var unread = 0
+            if (messagesArr != null) {
+                unread = messagesArr.optInt("unread", 0)
+                val items = messagesArr.optJSONArray("items")
+                if (items != null) for (i in 0 until items.length()) {
+                    val it = items.getJSONObject(i)
+                    inbox.add(InboxMsg(it.optString("id"), it.optString("from"), it.optString("subject"),
+                        it.optString("snippet"), it.optString("at"), it.optBoolean("read", false)))
+                }
+            }
+            val feedsObj = msg.optJSONObject("feeds")
+            val feeds = mutableListOf<FeedItem>()
+            if (feedsObj != null) {
+                val items = feedsObj.optJSONArray("items")
+                if (items != null) for (i in 0 until items.length()) {
+                    val it = items.getJSONObject(i)
+                    feeds.add(FeedItem(it.optString("title"), it.optString("source"), it.optString("url"), it.optString("at")))
+                }
+            }
+            val newsObj = msg.optJSONObject("news")
+            val newsItems = mutableListOf<NewsItem>()
+            if (newsObj != null) {
+                val nArr = newsObj.optJSONArray("items")
+                if (nArr != null) for (i in 0 until nArr.length()) {
+                    val n = nArr.getJSONObject(i)
+                    newsItems.add(NewsItem(
+                        n.optString("title"), n.optString("summary"), n.optString("url"),
+                        n.optString("source"), n.optString("feed"), n.optString("severity", "info"),
+                        n.optString("kind"), n.optString("time")))
+                }
+            }
+            _news.value = newsItems
+            _desk.value = DeskData(briefing, todos, todoDone, todoCount, inbox, unread, feeds, emptyList())
+        } catch (_: Exception) {}
+    }
+
+    private fun parseWeatherData(msg: JSONObject) {
+        try {
+            val loc = msg.optString("location", "")
+            val now = msg.optJSONObject("now")
+            if (now != null) {
+                val air = msg.optJSONObject("air")
+                _weather.value = WeatherData(
+                    location = loc,
+                    temp = now.optDouble("temperature", 0.0),
+                    feelsLike = now.optDouble("feels_like", 0.0),
+                    condition = now.optString("condition", ""),
+                    humidity = now.optInt("humidity", 0),
+                    wind = now.optDouble("wind_speed", 0.0),
+                    windDir = now.optString("wind_direction", ""),
+                    aqi = air?.optInt("us_aqi", 0) ?: 0,
+                    aqiLabel = air?.optString("category", "") ?: "",
+                    unit = msg.optString("unit", "metric"),
+                    sunrise = msg.optString("sunrise", ""),
+                    sunset = msg.optString("sunset", "")
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun parseSecurityData(msg: JSONObject) {
+        try {
+            val evts = mutableListOf<SecurityEvent>()
+            val rows = msg.optJSONArray("rows")
+            if (rows != null) for (i in 0 until rows.length()) {
+                val r = rows.getJSONObject(i)
+                evts.add(SecurityEvent(
+                    r.optInt("id"), r.optString("severity", "info"),
+                    r.optString("category", ""), r.optString("source", "tool"),
+                    r.optString("detail", ""), r.optString("at", "")
+                ))
+            }
+            _security.value = SecurityData(events = evts)
+        } catch (_: Exception) {}
     }
 }

@@ -29,32 +29,36 @@ This session fixed the HUD display bug, built a Security monitoring view, transl
    - `data/skills/mirofish_prediction/SKILL.md` -- Jarvis skill with triggers and workflow
    - Config entries in `src/jarvis/config.py` (MIROFISH_DIR, MIROFISH_URL)
 
+5. **Mobile app redesign** -- Completely revamped `android/app/src/main/java/com/jarvis/app/MainActivity.kt`:
+   - Cinematic orb-based home screen inspired by Augma OSO (tonythetechie/augma.im reels)
+   - Central pulsing orb with radial glow, sweep gradient border, breathing animation
+   - Quick action ring (voice/chat/settings) orbiting the core
+   - Ambient floating particle background (40 particles, slow upward drift)
+   - Translucent status strip replacing the old solid TopAppBar
+   - Glassmorphism message cards with accent-tinted borders
+   - Animated agent indicator (sequential dot sweep instead of static dots)
+   - Orb-to-chat transition with scale/alpha animation
+   - Auto-switches to chat view when messages arrive, back to orb when empty
+   - All 3 themes preserved (Ion/Holographic/Sovereign)
+   - Reference reels studied: 6 from tonythetechie/augma.im showing OSO overlay, folding animations, blur transitions, orb home
+
 ### Pending (for next session)
 
-1. **Revamped Jarvis mobile app design** -- User wants a redesigned Android app that can control Jarvis from anywhere. Reference videos to study:
-   - https://www.instagram.com/reel/De37OfEOKdV/
-   - https://www.instagram.com/reel/DfQWuxWTUul/
-   - https://www.instagram.com/reel/DfP_e2VTmSq/
-   - https://www.instagram.com/reel/DfNYCxcyBvC/
-   - https://www.instagram.com/reel/De7Jq9COLax/
-   - https://www.instagram.com/reel/Dey02mMBUsT/
-   - Plus 12 earlier reels studied in this session (features catalogued -- existing HUD already exceeds most)
-
-2. **Wire Security view to real data** -- Currently uses mock data. Need to:
+1. **Wire Security view to real data** -- Currently uses mock data. Need to:
    - Add a telemetry endpoint in gateway.py for real security events
    - Add security event protocol messages in protocol.ts/protocol.py
    - Pull real network connections, firewall status, and threat data
 
-3. **MiroFish setup** -- Needs .env file with LLM_API_KEY and ZEP_API_KEY in `vendor/mirofish/`, Node 18+ installed, `npm run setup:all` run once
+2. **MiroFish setup** -- Needs .env file with LLM_API_KEY and ZEP_API_KEY in `vendor/mirofish/`, Node 18+ installed, `npm run setup:all` run once
 
-4. **News integration** -- Get all free news APIs and RSS feeds:
+3. **News integration** -- Get all free news APIs and RSS feeds:
    - **India (separate region)**: Google News India, Yahoo News India, Times of India RSS, NDTV, The Hindu, Indian Express, Hindustan Times, Economic Times, Mint, Business Standard, IANS, PTI feeds
    - **Free APIs**: NewsAPI.org (free tier), GNews.io, Currents API, MediaStack, NewsData.io, The Guardian API, NYT API
    - **Global RSS by region**: BBC (UK/World), Reuters, AP News, Al Jazeera (Middle East), NHK (Asia), Deutsche Welle (Europe), ABC Australia, France24, TASS (Russia), Xinhua (China), Africa News
    - Divide into regions: India, South Asia, East Asia, Middle East, Europe, Americas, Africa, Oceania
    - Wire into Jarvis digest/briefing system
 
-5. **Commit all changes** -- HUD fix, Security view, skills translator, MiroFish integration
+4. **Build and test mobile app** -- The redesigned Compose UI needs to be built on an Android device/emulator to verify animations and transitions
 
 ---
 
