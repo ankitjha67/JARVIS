@@ -52,49 +52,57 @@ class JarvisClient(private val scope: CoroutineScope) {
     private var reconnectAttempt = 0
     private val maxBackoff = 30_000L
 
+    private var hosts: List<String> = listOf("127.0.0.1")
+
     fun connect(host: String = "127.0.0.1", port: Int = 47821) {
         lastHost = host
         lastPort = port
+        hosts = buildList {
+            add(host)
+            if (host != "127.0.0.1") add("127.0.0.1")
+        }
         shouldReconnect = true
         reconnectAttempt = 0
         reconnectJob?.cancel()
         ws?.close(1000, "new connection")
 
         scope.launch(Dispatchers.IO) {
-            doConnect(host, port)
+            doConnect(port)
         }
     }
 
-    private suspend fun doConnect(host: String, port: Int) {
+    private suspend fun doConnect(port: Int) {
         _state.value = ConnectionState.CONNECTING
         _error.value = ""
-        try {
-            val pairReq = Request.Builder()
-                .url("http://$host:$port/api/pair")
-                .header("Host", "$host:$port")
-                .build()
-            val resp = client.newCall(pairReq).execute()
-            if (!resp.isSuccessful) {
-                _state.value = ConnectionState.ERROR
-                _error.value = "Pairing failed: HTTP ${resp.code}"
-                scheduleReconnect()
+
+        val pairClient = OkHttpClient.Builder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+
+        for (h in hosts) {
+            try {
+                val pairReq = Request.Builder()
+                    .url("http://$h:$port/api/pair")
+                    .header("Host", "$h:$port")
+                    .build()
+                val resp = pairClient.newCall(pairReq).execute()
+                if (!resp.isSuccessful) continue
+                val body = JSONObject(resp.body?.string() ?: "{}")
+                token = body.optString("token", "")
+                wsUrl = body.optString("ws", "ws://$h:$port/ws")
+                if (token.isEmpty()) continue
+                lastHost = h
+                connectWs(h, port)
                 return
+            } catch (_: Exception) {
+                continue
             }
-            val body = JSONObject(resp.body?.string() ?: "{}")
-            token = body.optString("token", "")
-            wsUrl = body.optString("ws", "ws://$host:$port/ws")
-            if (token.isEmpty()) {
-                _state.value = ConnectionState.ERROR
-                _error.value = "No token received"
-                scheduleReconnect()
-                return
-            }
-            connectWs(host, port)
-        } catch (e: Exception) {
-            _state.value = ConnectionState.ERROR
-            _error.value = "Connection failed: ${e.message}"
-            scheduleReconnect()
         }
+
+        _state.value = ConnectionState.ERROR
+        _error.value = "Could not reach Jarvis on any address"
+        scheduleReconnect()
     }
 
     private fun scheduleReconnect() {
@@ -105,7 +113,7 @@ class JarvisClient(private val scope: CoroutineScope) {
             reconnectAttempt++
             delay(delayMs)
             if (shouldReconnect && _state.value != ConnectionState.CONNECTED) {
-                doConnect(lastHost, lastPort)
+                doConnect(lastPort)
             }
         }
     }

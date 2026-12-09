@@ -76,32 +76,44 @@ _SETTINGS_KEYS = {"onboarding_complete", "assistant_name", "privacy_mode", "rout
                   "theme", "persona", "response_style", "background", "tool_selection", "location", "desk", "phone"}
 
 
-def _lan_ip() -> str | None:
-    """This computer's private IPv4 address, or None."""
+def _private_ips() -> list[str]:
+    """All private/CGNAT IPv4 addresses on this machine (LAN + Tailscale)."""
     import socket
+    ips: list[str] = []
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addr = info[4][0]
+            first = int(addr.split(".")[0])
+            if first == 10 or first == 172 and 16 <= int(addr.split(".")[1]) <= 31 \
+               or first == 192 and addr.startswith("192.168.") \
+               or first == 100 and 64 <= int(addr.split(".")[1]) <= 127:
+                if addr not in ips:
+                    ips.append(addr)
     except OSError:
-        return None
+        pass
+    if not ips:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("10.255.255.255", 1))
+                ips.append(s.getsockname()[0])
+        except OSError:
+            pass
+    return ips
 
 
 def allowed_origins(port: int = PORT) -> set[str]:
     origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     if DEV:
         origins.update(DEV_ORIGINS)
-    lip = _lan_ip()
-    if lip:
-        origins.add(f"http://{lip}:{port}")
+    for ip in _private_ips():
+        origins.add(f"http://{ip}:{port}")
     return origins
 
 
 def allowed_hosts(port: int = PORT) -> set[str]:
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-    lip = _lan_ip()
-    if lip:
-        hosts.add(f"{lip}:{port}")
+    for ip in _private_ips():
+        hosts.add(f"{ip}:{port}")
     return hosts
 
 
