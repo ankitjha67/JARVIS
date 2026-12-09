@@ -186,13 +186,25 @@ function News({ desk, open, toggle }: CardProps) {
           </div>
           {items.length === 0 ? <p className="muted">Nothing new in the last day.</p> : (
             <ul className="desk-list">
-              {items.slice(0, open ? 12 : 4).map((n) => (
+              {items.slice(0, open ? 50 : 5).map((n) => (
                 <li key={n.id} className={`desk-news desk-news--${n.severity}`}>
                   <span className="desk-news__title">{n.title}</span>
                   <span className="desk-news__meta">{n.source} · {dayLabel(n.time)}{n.severity !== 'info' && <b> · {n.severity}</b>}</span>
                 </li>
               ))}
             </ul>
+          )}
+          {open && desk.news.feed_list && desk.news.feed_list.length > 0 && (
+            <details className="desk-sources">
+              <summary className="desk-sources__toggle">{desk.news.feed_list.length} sources</summary>
+              <ul className="desk-sources__list">
+                {desk.news.feed_list.map((f: any) => (
+                  <li key={f.id} className={f.error ? 'desk-sources__err' : undefined}>
+                    <span>{f.name}</span><em>{f.items}</em>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </>
       )}

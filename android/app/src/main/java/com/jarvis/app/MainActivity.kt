@@ -201,6 +201,8 @@ fun JarvisApp(
     val weather by jarvis.weather.collectAsState()
     val security by jarvis.security.collectAsState()
     val newsItems by jarvis.news.collectAsState()
+    val newsFeeds by jarvis.newsFeeds.collectAsState()
+    val feedList by jarvis.feedList.collectAsState()
     var view by remember { mutableStateOf(AppView.HUD) }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -258,7 +260,7 @@ fun JarvisApp(
                     AppView.BRIEF -> BriefScreen(jarvis, desk, weather, connectionState) { view = AppView.HUD }
                     AppView.SECURITY -> SecurityScreen(jarvis, security, connectionState) { view = AppView.HUD }
                     AppView.TASKS -> TasksScreen(jarvis, desk, connectionState) { view = AppView.HUD }
-                    AppView.NEWS -> NewsScreen(jarvis, newsItems, connectionState) { view = AppView.HUD }
+                    AppView.NEWS -> NewsScreen(jarvis, newsItems, newsFeeds, feedList, connectionState) { view = AppView.HUD }
                     AppView.HEALTH -> HealthScreen(jarvis, weather, connectionState) { view = AppView.HUD }
                     AppView.SETTINGS -> { showSettings = true; view = AppView.HUD }
                 }
@@ -1483,8 +1485,8 @@ fun TaskRow(todo: TodoItem, c: JarvisPalette, onDone: () -> Unit) {
 // ---------------------------------------------------------------------------
 
 @Composable
-fun NewsScreen(jarvis: JarvisClient, newsItems: List<NewsItem>,
-    connectionState: ConnectionState, onBack: () -> Unit) {
+fun NewsScreen(jarvis: JarvisClient, newsItems: List<NewsItem>, newsFeeds: Int,
+    feedList: List<NewsFeed>, connectionState: ConnectionState, onBack: () -> Unit) {
     val c = LocalPalette.current
     LaunchedEffect(Unit) { jarvis.requestDesk(fresh = true) }
 
@@ -1494,10 +1496,28 @@ fun NewsScreen(jarvis: JarvisClient, newsItems: List<NewsItem>,
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Newspaper, null, Modifier.size(32.dp), tint = c.textDim.copy(alpha = 0.3f))
                 Spacer(Modifier.height(8.dp))
-                Text("No news items yet", color = c.textDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.height(4.dp))
-                Text("Ask Jarvis to set up news feeds", color = c.textDim.copy(alpha = 0.5f),
-                    fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                if (newsFeeds == 0) {
+                    Text("No feeds followed yet", color = c.textDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Follow local headlines, weather and traffic", color = c.textDim.copy(alpha = 0.5f),
+                        fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.height(12.dp))
+                    Surface(onClick = { jarvis.deskAction("feeds_add_local") },
+                        color = c.accent.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
+                        Text("FOLLOW LOCAL NEWS", color = c.accent, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                } else {
+                    Text("No news items yet", color = c.textDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.height(8.dp))
+                    Surface(onClick = { jarvis.deskAction("feeds_refresh") },
+                        color = c.accent.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
+                        Text("REFRESH FEEDS", color = c.accent, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                }
             }
         } else {
             // Stats bar
@@ -1509,7 +1529,16 @@ fun NewsScreen(jarvis: JarvisClient, newsItems: List<NewsItem>,
                 val sources = newsItems.map { it.source }.distinct().size
                 StatCard("SOURCES", "$sources", c.success, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(onClick = { jarvis.deskAction("feeds_refresh") },
+                    color = Color.Transparent, shape = RoundedCornerShape(4.dp)) {
+                    Text("↻ REFRESH", color = c.accent.copy(alpha = 0.6f), fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace, letterSpacing = 1.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
 
             newsItems.forEach { item ->
                 val sevColor = when (item.severity) {
@@ -1543,6 +1572,41 @@ fun NewsScreen(jarvis: JarvisClient, newsItems: List<NewsItem>,
                                 modifier = Modifier.weight(1f))
                             Text(item.time.takeLast(5), color = c.textDim,
                                 fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
+            // Sources section
+            if (feedList.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                var showSources by remember { mutableStateOf(false) }
+                Surface(onClick = { showSources = !showSources },
+                    color = c.surface.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("SOURCES · ${feedList.size}", color = c.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+                        Text(if (showSources) "▲" else "▼", color = c.textDim, fontSize = 10.sp)
+                    }
+                }
+                if (showSources) {
+                    Spacer(Modifier.height(4.dp))
+                    feedList.forEach { feed ->
+                        val hasError = feed.error.isNotEmpty()
+                        Surface(color = c.surface.copy(alpha = 0.15f), shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(feed.name, color = if (hasError) c.error.copy(alpha = 0.6f) else c.text,
+                                    fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("${feed.items}", color = if (feed.items > 0) c.success else c.textDim,
+                                    fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                            }
                         }
                     }
                 }

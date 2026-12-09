@@ -22,7 +22,7 @@ from .errors import ToolError
 
 log = logging.getLogger(__name__)
 
-CHECKED = "2026-12-02"  # when the catalogue addresses were last fetched and parsed
+CHECKED = "2026-12-10"  # when the catalogue addresses were last fetched and parsed
 TIMEOUT_S = 12.0
 _TRANSPORT: Any = None  # tests put an httpx.MockTransport here
 
@@ -167,6 +167,58 @@ _FEEDS: tuple[tuple[str, str, str, str, str, tuple[str, ...], str, int], ...] = 
     # ---- South Africa ------------------------------------------------------------------------------------------
     ("za-tsa", "The South African", "https://www.thesouthafrican.com/feed/", "ZA", "", ("news",), "en", 45),
     ("za-dm", "Daily Maverick", "https://www.dailymaverick.co.za/dmrss/", "ZA", "", ("news",), "en", 45),
+    # ---- India — more topics --------------------------------------------------------------------------------------
+    ("in-livemint", "Livemint — Latest", "https://www.livemint.com/rss/news", "IN", "", ("news", "business"), "en", 30),
+    ("in-businessline", "The Hindu BusinessLine", "https://www.thehindubusinessline.com/news/feeder/default.rss", "IN", "", ("business", "markets"), "en", 30),
+    ("in-moneycontrol", "Moneycontrol — Markets", "https://www.moneycontrol.com/rss/marketreports.xml", "IN", "", ("business", "markets"), "en", 30),
+    ("in-firstpost", "Firstpost", "https://www.firstpost.com/rss/india.xml", "IN", "", ("news",), "en", 30),
+    ("in-theprint", "The Print", "https://theprint.in/feed/", "IN", "", ("news",), "en", 30),
+    ("in-scroll", "Scroll.in", "https://scroll.in/rss/all", "IN", "", ("news",), "en", 30),
+    ("in-thewire", "The Wire", "https://thewire.in/feed", "IN", "", ("news",), "en", 30),
+    ("in-news18", "News18 — India", "https://www.news18.com/commonfeeds/v1/eng/rss/india.xml", "IN", "", ("news",), "en", 30),
+    ("in-cricbuzz", "Cricbuzz — Cricket", "https://www.cricbuzz.com/rss/cb-top", "IN", "", ("sport", "cricket"), "en", 30),
+    ("in-espncricinfo", "ESPNcricinfo", "https://www.espncricinfo.com/rss/content/story/feeds/0.xml", "IN", "", ("sport", "cricket"), "en", 30),
+    # ---- India — Hindi --------------------------------------------------------------------------------------------
+    ("in-hi-aajtak", "Aaj Tak", "https://www.aajtak.in/feeds/india-news.xml", "IN", "", ("news",), "hi", 30),
+    ("in-hi-abp", "ABP News Hindi", "https://www.abplive.com/news/india/feed", "IN", "", ("news",), "hi", 30),
+    # ---- More world / topic ---------------------------------------------------------------------------------------
+    ("w-reuters", "Reuters — World", "https://www.reutersagency.com/feed/", "world", "", ("news", "world"), "en", 30),
+    ("w-ap", "AP News", "https://rsshub.app/apnews/topics/apf-topnews", "world", "", ("news", "world"), "en", 30),
+    ("t-wired", "Wired", "https://www.wired.com/feed/rss", "world", "", ("technology",), "en", 60),
+    ("t-zdnet", "ZDNet", "https://www.zdnet.com/news/rss.xml", "world", "", ("technology",), "en", 60),
+    ("t-engadget", "Engadget", "https://www.engadget.com/rss.xml", "world", "", ("technology",), "en", 60),
+    ("t-9to5mac", "9to5Mac", "https://9to5mac.com/feed/", "world", "", ("technology",), "en", 60),
+    ("t-9to5google", "9to5Google", "https://9to5google.com/feed/", "world", "", ("technology",), "en", 60),
+    ("t-anandtech", "AnandTech", "https://www.anandtech.com/rss/", "world", "", ("technology",), "en", 90),
+    ("t-reuters-biz", "Reuters — Business", "https://www.reutersagency.com/feed/?best-topics=business-finance", "world", "", ("business",), "en", 45),
+    ("t-ft", "Financial Times", "https://www.ft.com/?format=rss", "world", "", ("business", "markets"), "en", 45),
+    ("t-bloomberg", "Bloomberg", "https://feeds.bloomberg.com/markets/news.rss", "world", "", ("business", "markets"), "en", 30),
+    ("t-bbc-health", "BBC — Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "world", "", ("health",), "en", 60),
+    ("t-medscape", "Medscape", "https://www.medscape.com/cx/rssfeeds/2286.xml", "world", "", ("health",), "en", 90),
+    ("t-space", "Space.com", "https://www.space.com/feeds/all", "world", "", ("science",), "en", 90),
+    ("t-newscientist", "New Scientist", "https://www.newscientist.com/feed/home", "world", "", ("science",), "en", 90),
+    ("t-guardian-env", "The Guardian — Environment", "https://www.theguardian.com/environment/rss", "world", "", ("science", "weather"), "en", 60),
+    # ---- More US --------------------------------------------------------------------------------------------------
+    ("us-politico", "Politico", "https://rss.politico.com/politics-news.xml", "US", "", ("news", "politics"), "en", 30),
+    ("us-axios", "Axios", "https://api.axios.com/feed/", "US", "", ("news",), "en", 30),
+    ("us-washpost", "Washington Post — National", "https://feeds.washingtonpost.com/rss/national", "US", "", ("news",), "en", 30),
+    # ---- More UK --------------------------------------------------------------------------------------------------
+    ("gb-telegraph", "The Telegraph", "https://www.telegraph.co.uk/rss.xml", "GB", "", ("news",), "en", 45),
+    ("gb-bbc-tech", "BBC — UK Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "GB", "", ("technology",), "en", 60),
+    # ---- Japan / Asia-Pacific -------------------------------------------------------------------------------------
+    ("jp-kyodo", "Kyodo News", "https://english.kyodonews.net/rss/all.xml", "JP", "", ("news",), "en", 45),
+    ("kr-koreaherald", "The Korea Herald", "https://www.koreaherald.com/common/rss_xml.php?ct=102", "KR", "", ("news",), "en", 45),
+    ("tw-focustaiwan", "Focus Taiwan", "https://focustaiwan.tw/rss", "TW", "", ("news",), "en", 45),
+    ("id-jakpost", "Jakarta Post", "https://www.thejakartapost.com/rss", "ID", "", ("news",), "en", 45),
+    ("ph-inquirer", "Philippine Daily Inquirer", "https://www.inquirer.net/fullfeed", "PH", "", ("news",), "en", 45),
+    # ---- Latin America --------------------------------------------------------------------------------------------
+    ("mx-eluniversal", "El Universal — México", "https://www.eluniversal.com.mx/rss.xml", "MX", "", ("news",), "es", 45),
+    ("ar-lanacion", "La Nación — Argentina", "https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml", "AR", "", ("news",), "es", 45),
+    ("co-eltiempo", "El Tiempo — Colombia", "https://www.eltiempo.com/rss/titulares.xml", "CO", "", ("news",), "es", 45),
+    # ---- Africa ---------------------------------------------------------------------------------------------------
+    ("ng-punch", "Punch — Nigeria", "https://punchng.com/feed/", "NG", "", ("news",), "en", 45),
+    ("ke-nation", "Daily Nation — Kenya", "https://nation.africa/kenya/rss.xml", "KE", "", ("news",), "en", 45),
+    ("eg-ahram", "Ahram Online — Egypt", "https://english.ahram.org.eg/UI/Front/rss.xml", "EG", "", ("news",), "en", 45),
 )
 
 # Country names as location services give them → ISO code, and the spellings of cities that have their own feeds.
@@ -175,7 +227,9 @@ COUNTRY_CODES: dict[str, str] = {
     "united kingdom": "GB", "uk": "GB", "great britain": "GB", "england": "GB", "scotland": "GB", "wales": "GB",
     "canada": "CA", "australia": "AU", "germany": "DE", "deutschland": "DE", "france": "FR", "japan": "JP",
     "singapore": "SG", "united arab emirates": "AE", "uae": "AE", "brazil": "BR", "brasil": "BR",
-    "south africa": "ZA",
+    "south africa": "ZA", "south korea": "KR", "korea": "KR", "taiwan": "TW",
+    "indonesia": "ID", "philippines": "PH", "mexico": "MX", "méxico": "MX",
+    "argentina": "AR", "colombia": "CO", "nigeria": "NG", "kenya": "KE", "egypt": "EG",
 }
 _CITY_ALIASES: dict[str, str] = {
     "new delhi": "Delhi", "delhi": "Delhi", "noida": "Delhi", "gurgaon": "Delhi", "gurugram": "Delhi",

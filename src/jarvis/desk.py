@@ -19,6 +19,42 @@ from .tools.registry import ToolError
 log = logging.getLogger(__name__)
 
 
+async def _bootstrap_feeds() -> None:
+    """Auto-subscribe every feed in the catalogue on first use.
+
+    Subscribes all 150+ feeds — local city, national, world, every country and topic — so
+    the news screen has broad global coverage from the start.
+    """
+    from . import location, news_sources
+    try:
+        loc = await asyncio.to_thread(location.get)
+        city, country = loc.get("city", ""), loc.get("country", "")
+        code = news_sources.country_code(country)
+        local_first = await asyncio.to_thread(news_sources.catalogue, code, city, None, None,
+                                               country if not code else "")
+        local_urls = {e["url"] for e in local_first}
+        all_feeds = [news_sources._entry(r) for r in news_sources._FEEDS]
+        entries = local_first + [e for e in all_feeds if e["url"] not in local_urls]
+        added = 0
+        first_feeds: list[dict] = []
+        for entry in entries:
+            try:
+                feed = await asyncio.to_thread(
+                    situation_tools.add_feed, entry["name"], "rss", entry["url"],
+                    entry["interval_minutes"], entry["topics"])
+                added += 1
+                if len(first_feeds) < 12:
+                    first_feeds.append(feed)
+            except ToolError:
+                continue
+        for feed in first_feeds:
+            await asyncio.to_thread(situation_tools.poll_feed, feed)
+        log.info("bootstrapped %d news feeds for %s, %s (polled first %d)",
+                 added, city or "?", country or "?", len(first_feeds))
+    except Exception:
+        log.debug("feed bootstrap skipped", exc_info=True)
+
+
 def greeting(now: datetime | None = None) -> str:
     hour = (now or datetime.now()).hour
     if 5 <= hour < 12:
@@ -259,7 +295,9 @@ async def snapshot(hub: Any, fresh: bool = False) -> dict[str, Any]:
     if auto_todos and (await asyncio.to_thread(notice, weather["report"], inbox_tools.listing(limit=20), now)):
         log.info("added to-dos noticed in the weather or messages")
     todos = todo_tools.open_items(now)
-    news_items = await asyncio.to_thread(situation_tools.recent, 24, None, 12)
+    if len(await asyncio.to_thread(situation_tools.feeds)) < 50:
+        await _bootstrap_feeds()
+    news_items = await asyncio.to_thread(situation_tools.recent, 24, None, 50)
     settings = await asyncio.to_thread(hub.store.get_settings)
     mail = settings.get("email") or {}
     sources = [name for name, on in (
@@ -275,7 +313,10 @@ async def snapshot(hub: Any, fresh: bool = False) -> dict[str, Any]:
         "agenda": await asyncio.to_thread(_agenda, hub, now),
         "inbox": {"counts": inbox_tools.counts(), "latest": inbox_tools.listing(limit=10), "sources": sources,
                   "last_sync": inbox_tools.last_sync()},
-        "news": {"items": news_items, "feeds": len(situation_tools.feeds()), **situation_tools.stats(news_items)},
+        "news": {"items": news_items, "feeds": len(situation_tools.feeds()),
+                 "feed_list": [{"id": f["id"], "name": f["name"], "items": f["item_count"],
+                                "error": f["last_error"]} for f in situation_tools.feeds()],
+                 **situation_tools.stats(news_items)},
         "memos": {"items": [voice_memo_tools._brief(m) for m in voice_memo_tools.all_memos()[:6]],
                   **voice_memo_tools.recorder.status()},
         "health": await asyncio.to_thread(_health),

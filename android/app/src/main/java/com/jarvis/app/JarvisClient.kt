@@ -32,6 +32,7 @@ data class FeedItem(val title: String, val source: String, val url: String, val 
 data class NewsItem(val title: String, val summary: String, val url: String, val source: String,
                     val feed: String, val severity: String, val kind: String, val time: String)
 data class MemoItem(val id: String, val label: String, val duration: String, val at: String)
+data class NewsFeed(val id: String, val name: String, val items: Int, val error: String)
 
 data class WeatherData(
     val location: String = "",
@@ -93,6 +94,10 @@ class JarvisClient(private val scope: CoroutineScope) {
 
     private val _news = MutableStateFlow<List<NewsItem>>(emptyList())
     val news: StateFlow<List<NewsItem>> = _news
+    private val _newsFeeds = MutableStateFlow(0)
+    val newsFeeds: StateFlow<Int> = _newsFeeds
+    private val _feedList = MutableStateFlow<List<NewsFeed>>(emptyList())
+    val feedList: StateFlow<List<NewsFeed>> = _feedList
 
     private var currentDelta = StringBuilder()
     private var currentRunId = ""
@@ -412,7 +417,17 @@ class JarvisClient(private val scope: CoroutineScope) {
                         n.optString("kind"), n.optString("time")))
                 }
             }
+            val newsFeedCount = newsObj?.optInt("feeds", 0) ?: 0
+            val feedListArr = newsObj?.optJSONArray("feed_list")
+            val parsedFeeds = mutableListOf<NewsFeed>()
+            if (feedListArr != null) for (i in 0 until feedListArr.length()) {
+                val f = feedListArr.getJSONObject(i)
+                parsedFeeds.add(NewsFeed(f.optString("id"), f.optString("name"),
+                    f.optInt("items", 0), f.optString("error", "")))
+            }
             _news.value = newsItems
+            _newsFeeds.value = newsFeedCount
+            _feedList.value = parsedFeeds
             _desk.value = DeskData(briefing, todos, todoDone, todoCount, inbox, unread, feeds, emptyList())
         } catch (_: Exception) {}
     }
