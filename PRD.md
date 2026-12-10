@@ -576,6 +576,16 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 
 **Changelog**
 
+- **1.7.0 — 2026-12-10** — **Mobile connectivity, tile UI, 165 feeds, parallel refresh, security view.**
+  - **LAN and Tailscale connectivity:** the FastAPI server binds `0.0.0.0` so the Android app connects over Wi-Fi; `JarvisClient` tries Tailscale first, then LAN, then localhost, so the phone stays connected on mobile data away from home.
+  - **Tile-based Android UI:** `MainActivity.kt` rewritten (+1 737 lines): weather, feeds, quick actions and settings as native tiles; news-sources management screen; Fish Audio STT/TTS wired into `speech.py`.
+  - **165 RSS feeds auto-bootstrap:** `news_sources.py` ships a curated India-first + global catalogue; `desk.py` seeds feeds on first run from city/country. Desktop HUD (`Desk.tsx`) and Android both show news-sources UI.
+  - **Parallel feed refresh:** `situation_tools.refresh()` gains `parallel` (ThreadPoolExecutor, default 20 workers), cutting a full 165-feed refresh from minutes to seconds. `desk.py`, `gateway.py` and bootstrap all use it.
+  - **Security view:** `Security.tsx` — API-key status, provider health, secrets audit (514 lines).
+  - **MiroFish integration:** `mirofish_tools.py` adds MiroFish as an alternative TTS/STT provider.
+  - **Skills translator:** `skill_translator.py` converts skill definitions between formats.
+  - **Reliability:** hardened the macOS desktop test (close before zoom, retries, CI evidence capture); fixed flaky LAN-models test (no real DNS lookup); fixed Android crash on connection errors.
+  - Checked: CI green on Windows and macOS (3 consecutive passes after the test hardening); feeds polled live. Total registered tools: 316 across 81 modules.
 - **1.6.1 — 2026-12-03** — **A local model on another computer (FR-P12, GitHub issue 6).**
   - A custom endpoint can be marked as the user's own machine (`custom_providers.<id>.local`). The flag is honoured only for an address that cannot be public: a private, link-local or 100.64/10 address, a one-word machine name, or a home-network suffix (`config.own_network`, judged without a name lookup; enforced when the setting is saved and again when it is read).
   - Such an endpoint is local in every respect: allowed in Local-only privacy mode, given the long first-reply wait, and not swept by the model tests. Jarvis asks the server what is already in memory (LM Studio `/api/v0/models`, Ollama `/api/ps`) and uses that model; with several models and none loaded it waits for the user to name one ("use the … model").

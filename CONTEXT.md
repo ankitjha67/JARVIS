@@ -125,6 +125,30 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-10 — 1.7.0: mobile connectivity, tile UI, 165 feeds, parallel refresh, security view
+
+**Done**
+- **LAN connectivity** (`gateway.py`, `config.py`): FastAPI binds `0.0.0.0`; `JarvisClient.kt` fixed null-safety and connection-error handling; Gradle bumped.
+- **Tailscale support** (`gateway.py`, `JarvisClient.kt`): server advertises the Tailscale IP alongside the LAN IP; the Android client tries Tailscale → LAN → localhost, keeping the phone connected on mobile data.
+- **Tile-based Android UI** (`MainActivity.kt` +1 737 lines): weather, feeds, quick-action and settings tiles as native screens; news-sources management; `JarvisClient.kt` extended with feed/news API calls.
+- **Fish Audio STT/TTS** (`speech.py`): wired as a speech provider for the mobile app.
+- **Security view** (`Security.tsx`, 514 lines): API-key status, provider health, secrets audit. HUD navigation fix in `App.tsx` / `store.ts`.
+- **MiroFish integration** (`mirofish_tools.py`, 156 lines): alternative TTS/STT provider.
+- **Skills translator** (`skill_translator.py`, 295 lines): converts skill definitions between formats.
+- **165 RSS feeds auto-bootstrap** (`news_sources.py`): curated India-first + global catalogue; `desk.py` seeds on first run from city/country. Desktop HUD (`Desk.tsx`) and Android show news-sources UI.
+- **Parallel feed refresh** (`situation_tools.py`): `refresh(parallel=20)` via ThreadPoolExecutor; `desk.py`, `gateway.py` and bootstrap all use it.
+- **Test hardening**: macOS desktop test reordered (close before zoom, retries, `_leave_evidence` for CI); LAN-models test avoids real DNS lookups. CI green 3× in a row on both platforms.
+- **GitHub issue #6**: replied confirming it shipped in v1.6.1, closed as completed with a note inviting the reporter to reopen.
+- Released as [v1.7.0](https://github.com/ankitjha67/JARVIS/releases/tag/v1.7.0).
+
+**Known gaps**
+- Tailscale connectivity not tested on a real phone away from home Wi-Fi.
+- Fish Audio and MiroFish speech providers not tested against live services (no keys present).
+- Security view shows data from integrations; no live penetration or vulnerability scan.
+- Feed bootstrap polls 20 feeds in parallel on first run; on a slow connection the first snapshot may be incomplete.
+
+**Files touched:** `src/jarvis/gateway.py`, `src/jarvis/config.py`, `src/jarvis/desk.py`, `src/jarvis/speech.py`, `src/jarvis/news_sources.py`, `src/jarvis/tools/situation_tools.py`, `src/jarvis/tools/mirofish_tools.py` (new), `tools/skill_translator.py` (new), `ui/src/App.tsx`, `ui/src/Security.tsx` (new), `ui/src/Desk.tsx`, `ui/src/store.ts`, `ui/src/styles.css`, `android/app/src/main/java/com/jarvis/app/JarvisClient.kt`, `android/app/src/main/java/com/jarvis/app/MainActivity.kt`, `android/app/build.gradle.kts`, `android/gradle/wrapper/gradle-wrapper.properties`, `tests/test_macos_desktop.py`, `tests/test_lan_models.py`, `HANDOFF.md` (new), `PRD.md`, `CONTEXT.md`.
+
 ### 2026-12-03 — 1.6.1: a local model on another computer (issue 6)
 
 **Done**
