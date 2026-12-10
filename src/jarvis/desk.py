@@ -36,21 +36,17 @@ async def _bootstrap_feeds() -> None:
         all_feeds = [news_sources._entry(r) for r in news_sources._FEEDS]
         entries = local_first + [e for e in all_feeds if e["url"] not in local_urls]
         added = 0
-        first_feeds: list[dict] = []
         for entry in entries:
             try:
-                feed = await asyncio.to_thread(
+                await asyncio.to_thread(
                     situation_tools.add_feed, entry["name"], "rss", entry["url"],
                     entry["interval_minutes"], entry["topics"])
                 added += 1
-                if len(first_feeds) < 12:
-                    first_feeds.append(feed)
             except ToolError:
                 continue
-        for feed in first_feeds:
-            await asyncio.to_thread(situation_tools.poll_feed, feed)
-        log.info("bootstrapped %d news feeds for %s, %s (polled first %d)",
-                 added, city or "?", country or "?", len(first_feeds))
+        if added:
+            await asyncio.to_thread(situation_tools.refresh, False, 20)
+        log.info("bootstrapped %d news feeds for %s, %s", added, city or "?", country or "?")
     except Exception:
         log.debug("feed bootstrap skipped", exc_info=True)
 
@@ -290,7 +286,7 @@ async def snapshot(hub: Any, fresh: bool = False) -> dict[str, Any]:
     weather_task = asyncio.create_task(_weather(fresh))
     traffic_task = asyncio.create_task(_traffic(fresh))
     if fresh:
-        await asyncio.to_thread(situation_tools.refresh, True)
+        await asyncio.to_thread(situation_tools.refresh, True, 20)
     weather = await weather_task
     if auto_todos and (await asyncio.to_thread(notice, weather["report"], inbox_tools.listing(limit=20), now)):
         log.info("added to-dos noticed in the weather or messages")

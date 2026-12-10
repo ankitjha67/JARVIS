@@ -793,7 +793,7 @@ class Hub:
                 if failed:
                     raise ToolError(failed[0])
             elif m.action == "feeds_refresh":
-                await asyncio.to_thread(situation_tools.refresh)
+                await asyncio.to_thread(situation_tools.refresh, False, 20)
             elif m.action == "feeds_add_local":
                 loc = await asyncio.to_thread(location.get)
                 added = 0

@@ -317,10 +317,23 @@ def _readable(feed: dict[str, Any]) -> bool:
     return bool(feed["url"]) or feed.get("type") == "api"
 
 
-def refresh(only_due: bool = False) -> dict[str, Any]:
-    """Poll feeds (all with an address, or only those whose interval has passed) and check the alert rules."""
+def refresh(only_due: bool = False, parallel: int = 0) -> dict[str, Any]:
+    """Poll feeds and check the alert rules.
+
+    *parallel* > 0 polls that many feeds concurrently via a thread pool, which
+    is much faster for a full refresh of 100+ feeds.
+    """
     targets = due_feeds() if only_due else [f for f in feeds() if _readable(f)]
-    results = [poll_feed(f) for f in targets]
+    if parallel > 0 and len(targets) > 1:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        results: list[dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=min(parallel, len(targets))) as pool:
+            futs = {pool.submit(poll_feed, f): f for f in targets}
+            for fut in as_completed(futs):
+                results.append(fut.result())
+    else:
+        results = [poll_feed(f) for f in targets]
     fresh = [item for r in results for item in r.pop("items")]
     return {"polled": len(results), "new_items": len(fresh), "results": results,
             "alerts": check_alerts() if fresh else [], "fresh": fresh[:20]}
