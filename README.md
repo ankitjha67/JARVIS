@@ -4,7 +4,7 @@
 
 <h1 align="center">J.A.R.V.I.S.</h1>
 <p align="center">
-  <b>Personal AI Desktop Assistant for Windows — and now macOS (beta)</b><br/>
+  <b>Personal AI Desktop Assistant for Windows, macOS (beta) and Android</b><br/>
   316 tools. Many providers for every service, India-first. Voice control. One HUD.
 </p>
 
@@ -287,16 +287,19 @@ The HUD is built with React 19, TypeScript, and Zustand, rendered in a pywebview
 - **Approval Cards**: exact action details with Allow/Deny controls, keyboard operable
 - **3 Themes**: Ion (cyan), Holographic OS, Sovereign Executive
 - **Onboarding Wizard**: guided first-run setup for new installs
-- **Navigation**: Console, Desk, Weather, Runs, Audit, Repair, and Settings views
+- **Navigation**: Console, Desk, Weather, Runs, Audit, Repair, Security, and Settings views
 
 ### Android Companion App
 
-A Kotlin + Jetpack Compose mobile app that connects to your JARVIS instance over WebSocket.
+A Kotlin + Jetpack Compose mobile app that connects to your JARVIS instance over Wi-Fi, Tailscale, or localhost.
 
+- **Tile-based home screen**: weather, news feeds, quick actions and settings as native Material 3 tiles
+- **LAN + Tailscale connectivity**: the app tries Tailscale IP → LAN IP → localhost, so it stays connected on mobile data via Tailscale or on the same Wi-Fi
+- **News sources management**: browse and toggle the 165 curated RSS feeds from the phone
 - Auto-reconnect with exponential backoff
 - Send commands and receive responses
 - Real-time status updates
-- Material 3 design
+- Download the APK from the [latest release](https://github.com/ankitjha67/JARVIS/releases/latest)
 
 ### Safety Model
 
@@ -452,7 +455,7 @@ Export formats read: Samsung Health, Apple Health, Fitbit / Google Takeout, Goog
 
 ### News
 
-27 public feeds are built in, ordered city → country → world (deepest for India), plus these keyed services:
+165 curated RSS feeds are built in (India-first: city → country → world), auto-bootstrapped on first run from the `news_sources` catalogue. Feeds are polled in parallel (up to 20 at a time) for fast refreshes. Keyed news services:
 
 | Service | Key name | Status |
 |---|---|---|
@@ -489,8 +492,8 @@ against a real account.
 
 | Use | Options |
 |---|---|
-| Speech to text | faster-whisper (on this computer), NVIDIA Parakeet, VoiceStudio (local, 646 languages), Wispr Flow dictation |
-| Text to speech | System voices, Edge TTS, VoiceStudio |
+| Speech to text | faster-whisper (on this computer), NVIDIA Parakeet, VoiceStudio (local, 646 languages), Fish Audio, MiroFish, Wispr Flow dictation |
+| Text to speech | System voices, Edge TTS, VoiceStudio, Fish Audio, MiroFish |
 
 ### Smart home, and everything else
 
@@ -541,7 +544,9 @@ JARVIS
 |   +-- Responsive layout
 |
 +-- Android App (Kotlin + Jetpack Compose)
-    |-- WebSocket client with auto-reconnect
+    |-- WebSocket client with auto-reconnect (Tailscale / LAN / localhost)
+    |-- Tile-based home: weather, feeds, quick actions, settings
+    |-- News sources management (165 curated feeds)
     +-- Material 3 UI
 ```
 
@@ -557,6 +562,9 @@ and unzip it anywhere (on Windows, a short path such as `C:\Jarvis` or `D:\Jarvi
   `install\Uninstall-Jarvis.ps1` removes the shortcuts again.
 - **macOS (Apple Silicon, beta)**: double-click `install/install-macos.command`. If macOS refuses to open it,
   right-click it and choose Open, or run `xattr -dr com.apple.quarantine .` in the folder from Terminal.
+- **Android**: download the APK from the release page, enable "Install unknown apps" in your phone's settings,
+  and install it. The app connects to your JARVIS instance over Wi-Fi or Tailscale — enter the server's IP in
+  the app's settings tile.
 
 The bundles include the built display, so Node.js is not needed. The first install downloads Python packages
 (about 3 GB, mostly speech and OCR models' runtimes) and takes several minutes. Each bundle is installed and
@@ -680,7 +688,7 @@ cd android
 | Desktop Shell | pywebview with WebView2 (Windows) or WKWebView (macOS) |
 | Android | Kotlin, Jetpack Compose, OkHttp WebSocket |
 | Browser Automation | Playwright (Edge/Chrome) |
-| Speech | Wispr Flow, faster-whisper, NVIDIA Parakeet (gRPC), VoiceStudio, pyttsx3, Edge TTS |
+| Speech | Wispr Flow, faster-whisper, NVIDIA Parakeet (gRPC), VoiceStudio, Fish Audio, MiroFish, pyttsx3, Edge TTS |
 | Package Manager | uv (Python), npm (Node) |
 | Secrets | Windows Credential Manager / macOS Keychain via keyring |
 | Platform layer | `jarvis.host`: Win32 on Windows; osascript, Quartz and built-in tools on macOS |
