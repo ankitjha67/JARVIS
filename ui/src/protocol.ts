@@ -253,7 +253,8 @@ export interface DeskSnapshot {
   };
   news: { feeds: number; by_severity: Record<string, number>; by_kind: Record<string, number>; by_hour: { hour: string; count: number }[];
     freshness: { label: string; count: number }[]; recurring: { topic: string; count: number }[];
-    items: { id: string; title: string; source: string; severity: 'info' | 'caution' | 'warning'; kind: string; time: string; url: string }[] };
+    items: { id: string; title: string; source: string; severity: 'info' | 'caution' | 'warning'; kind: string; time: string; url: string }[];
+    feed_list?: { id: string; name: string; items: number; error?: string }[] };
   memos: { recording: boolean; seconds: number; items: { id: string; title: string; duration: number; word_count: number; created: string }[] };
   health: HealthSummary;
   widgets: DeskWidget[];
