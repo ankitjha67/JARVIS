@@ -477,15 +477,54 @@ def synthesize(text: str, engine_id: str, settings: dict[str, Any], model: str =
     raise RuntimeError(f"all TTS engines failed: {'; '.join(errors)}")
 
 
-_play_lock = threading.Lock()
+# One gate for every voice output (engine WAVs here, the Windows voice in ack.py), so two
+# voices can never talk over each other; _cancel interrupts the clip now playing (barge-in).
+_output_lock = threading.Lock()
+_cancel = threading.Event()
+
+
+def stop() -> None:
+    """Ask the clip now playing to end. Returns at once; safe from any thread."""
+    _cancel.set()
+
+
+def _wav_seconds(wav: bytes) -> float:
+    try:
+        with wave.open(io.BytesIO(wav)) as f:
+            return min(600.0, f.getnframes() / float(f.getframerate() or SAMPLE_RATE))
+    except Exception:  # noqa: BLE001 - not a WAV; PlaySound will not play it, so do not wait on it
+        return 0.0
 
 
 def play(wav: bytes) -> None:
-    """Play a WAV through the default output and wait for it to finish."""
+    """Play a WAV through the default output; a later stop() or play() interrupts it."""
     from . import host
 
-    with _play_lock:
-        host.play_wav(wav)
+    stop()  # end the clip before this one, so the gate frees within milliseconds
+    with _output_lock:
+        _cancel.clear()
+        if not host.IS_WINDOWS:
+            host.play_wav(wav)
+            return
+        import os
+        import tempfile
+        import winsound
+
+        # Synchronous PlaySound cannot be interrupted from another thread (the purge call just
+        # blocks behind it), and SND_MEMORY|SND_ASYNC is refused outright - so play a temp file
+        # asynchronously and wait on the cancel gate instead.
+        fd, path = tempfile.mkstemp(prefix="jarvis-voice-", suffix=".wav")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(wav)
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT | winsound.SND_ASYNC)
+            if _cancel.wait(_wav_seconds(wav) + 0.25):
+                winsound.PlaySound(None, winsound.SND_ASYNC)  # barge-in: silence it now
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 def say(text: str, settings: dict[str, Any], fallback: Any) -> None:

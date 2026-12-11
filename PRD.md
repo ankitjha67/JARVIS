@@ -565,7 +565,7 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 | FR-T1–T4, T6–T9, T10(lock), `files_write`, `files_open` — 21 tools | ◐ | `system_status`, `shell_run`, file read/write/search verified by execution; app/window/volume/media/clipboard/lock handlers written but **not yet run on the machine** |
 | FR-V1 Wispr target + summon hotkey | ◐ | Hotkeys register at start-up; not yet tried with live Wispr dictation |
 | FR-V2 auto-send (pulled forward from M1) | ◐ | Burst detector unit-tested; needs tuning against real Wispr input |
-| FR-V3 basic spoken replies · FR-V4 barge-in | ◐ | Implemented with system voices; not listened to |
+| FR-V3 basic spoken replies · FR-V4 barge-in | ☑ | Unified voice gate (`_output_lock` + `_cancel`); SAPI rendered to WAV via SpMemoryStream; barge-in verified on Windows |
 | FR-U1–U7, U10 Console / Settings / Audit / states | ☑ | Rendered and operated in a browser at 1280×800 |
 | FR-U8 frameless window + hotkeys | ◐ | Window launches and connects; drag, resize, minimise/maximise not hand-tested. Taskbar icon added (logo.ico) |
 | FR-M1, FR-M2 store + append-only audit | ☑ | pytest + Audit view |
@@ -576,6 +576,7 @@ Status legend: ☐ not started · ◐ partial · ☑ done & verified
 
 **Changelog**
 
+- **1.7.1 — 2026-12-11** — **Fix: dual-voice overlap (Reddit user report).** Engine TTS and the Windows SAPI voice shared independent locks and could play simultaneously. Unified all voice output under a single gate (`_output_lock` + `_cancel` event in `speech.py`); `play()` now uses async file playback with event-based barge-in; `ack._say()` renders SAPI to WAV via `SpMemoryStream` and plays through the same path, eliminating a COM threading conflict and giving the system voice barge-in. Verified with 6 integration scenarios on Windows.
 - **1.7.0 — 2026-12-10** — **Mobile connectivity, tile UI, 165 feeds, parallel refresh, security view.**
   - **LAN and Tailscale connectivity:** the FastAPI server binds `0.0.0.0` so the Android app connects over Wi-Fi; `JarvisClient` tries Tailscale first, then LAN, then localhost, so the phone stays connected on mobile data away from home.
   - **Tile-based Android UI:** `MainActivity.kt` rewritten (+1 737 lines): weather, feeds, quick actions and settings as native tiles; news-sources management screen; Fish Audio STT/TTS wired into `speech.py`.

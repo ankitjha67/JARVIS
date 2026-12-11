@@ -24,10 +24,20 @@ _CATEGORIES = (
 PREFERRED_MALE = ("George", "Ravi", "David", "Mark", "James", "Guy", "Ryan",
                   "Daniel", "Alex", "Oliver", "Arthur", "Aaron", "Tom", "Fred")
 
-_speak_lock = threading.Lock()
 _chime_lock = threading.Lock()
 _chime: bytes | None = None
 _voices_cache: list[dict[str, str]] | None = None
+
+
+def _stream_to_wav(pcm: bytes, rate: int) -> bytes:
+    """Raw PCM samples → a valid WAV file for speech.play()."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(pcm)
+    return buf.getvalue()
 
 
 def _build_chime() -> bytes:
@@ -118,19 +128,34 @@ def default_voice() -> str:
 
 
 def _say(text: str, voice_name: str) -> None:
-    if not _speak_lock.acquire(blocking=False):
-        return  # already speaking; do not stack replies
-    try:
-        if not host.IS_WINDOWS:
+    from . import speech
+
+    if not host.IS_WINDOWS:
+        speech.stop()
+        if not speech._output_lock.acquire(timeout=1.0):
+            return
+        try:
             if host.IS_MAC:
                 host.mac.speak(text, voice_name or default_voice())
-            return
+        except Exception:
+            log.debug("spoken reply failed", exc_info=True)
+        finally:
+            speech._output_lock.release()
+        return
+
+    # Render SAPI speech to an in-memory WAV, then play it through the unified
+    # speech.play() path.  This avoids a COM threading conflict between winsound
+    # and SAPI in the same process, and also gives the Windows voice barge-in.
+    try:
         import pythoncom
         import win32com.client
 
         pythoncom.CoInitialize()
         try:
+            stream = win32com.client.Dispatch("SAPI.SpMemoryStream")
+            stream.Format.Type = 22  # SAFT22kHz16BitMono
             voice = win32com.client.Dispatch("SAPI.SpVoice")
+            voice.AudioOutputStream = stream
             wanted = voice_name or default_voice()
             if wanted:
                 for token in _tokens():
@@ -138,12 +163,14 @@ def _say(text: str, voice_name: str) -> None:
                         voice.Voice = token
                         break
             voice.Speak(text)
+            wav_data = _stream_to_wav(bytes(stream.GetData()), 22050)
         finally:
             pythoncom.CoUninitialize()
     except Exception:
         log.debug("spoken reply failed", exc_info=True)
-    finally:
-        _speak_lock.release()
+        return
+
+    speech.play(wav_data)
 
 
 def _ring() -> None:

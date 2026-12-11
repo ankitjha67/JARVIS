@@ -125,6 +125,16 @@ Maintained in section 9.
 
 ## 9. Session log
 
+### 2026-12-11 — fix: dual-voice overlap (Reddit user report)
+
+**Done**
+- **Unified voice gate** (`speech.py`): replaced independent `_play_lock` / `_speak_lock` with a single `_output_lock` + `_cancel` threading.Event, so engine TTS (winsound) and Windows SAPI voice can never talk over each other.
+- **Interruptible playback** (`speech.py`): `play()` writes WAV to a temp file and uses `SND_FILENAME|SND_ASYNC` with an event-based wait, so `stop()` returns instantly and barge-in works (a 4s clip interrupted in <1ms).
+- **SAPI rendered to WAV** (`ack.py`): `_say()` renders SAPI speech to an in-memory WAV via `SpMemoryStream`, then plays it through `speech.play()`. This avoids a COM threading conflict between winsound and SAPI, and gives the Windows voice barge-in too.
+- **Verified on this machine**: 6 integration scenarios — play with barge-in, natural end, SAPI after engine clip, back-to-back play, standalone SAPI, public speak API — all pass.
+
+**Files touched:** `src/jarvis/speech.py`, `src/jarvis/ack.py`.
+
 ### 2026-12-10 — 1.7.0: mobile connectivity, tile UI, 165 feeds, parallel refresh, security view
 
 **Done**
