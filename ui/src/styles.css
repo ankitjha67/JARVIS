@@ -88,6 +88,202 @@
   --glow: 0 0 12px rgba(212, 175, 55, 0.45);
 }
 
+/* "Hairline" — Monochrome zinc, 0.9px isometric strokes, pointer-reactive line art */
+[data-theme="hairline"] {
+  --void: #09090b;
+  --deep: #101014;
+  --panel: rgba(16, 16, 20, 0.72);
+  --panel-raised: rgba(24, 24, 27, 0.82);
+  --panel-solid: #18181b;
+  --line: #27272a;
+  --line-strong: #3f3f46;
+  --grid: rgba(161, 161, 170, 0.12);
+  --text: #fafafa;
+  --text-dim: #a1a1aa;
+  --text-faint: #71717a;
+  --ion: #d4d4d8;
+  --ion-bright: #fafafa;
+  --ion-deep: #52525b;
+  --ion-wash: rgba(161, 161, 170, 0.08);
+  --amber: #fbbf24;
+  --amber-wash: rgba(251, 191, 36, 0.12);
+  --danger: #f87171;
+  --danger-wash: rgba(248, 113, 113, 0.13);
+  --ok: #a3e635;
+  --font-display: 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Inter', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 8px rgba(161, 161, 170, 0.25);
+}
+
+/* "Unslop Craft" — One blue accent, 6% borders, quiet chrome everywhere */
+[data-theme="unslop"] {
+  --void: #0a0a0f;
+  --deep: #10101a;
+  --panel: rgba(16, 16, 26, 0.72);
+  --panel-raised: rgba(21, 21, 31, 0.82);
+  --panel-solid: #15151f;
+  --line: #1e1e2e;
+  --line-strong: #2a2a3e;
+  --grid: rgba(59, 130, 246, 0.1);
+  --text: #f1f5f9;
+  --text-dim: #94a3b8;
+  --text-faint: #64748b;
+  --ion: #3b82f6;
+  --ion-bright: #93c5fd;
+  --ion-deep: #1d4ed8;
+  --ion-wash: rgba(59, 130, 246, 0.08);
+  --amber: #f59e0b;
+  --amber-wash: rgba(245, 158, 11, 0.12);
+  --danger: #ef4444;
+  --danger-wash: rgba(239, 68, 68, 0.13);
+  --ok: #22c55e;
+  --font-display: 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'Berkeley Mono', 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Inter', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 10px rgba(59, 130, 246, 0.35);
+}
+
+/* "Terminal Cinematic" — Serif headings, CLI-first, violet accent */
+[data-theme="terminal"] {
+  --void: #0c0c14;
+  --deep: #12121e;
+  --panel: rgba(18, 18, 30, 0.72);
+  --panel-raised: rgba(26, 26, 46, 0.82);
+  --panel-solid: #1a1a2e;
+  --line: #252540;
+  --line-strong: #33335a;
+  --grid: rgba(139, 92, 246, 0.12);
+  --text: #f8fafc;
+  --text-dim: #c4b5fd;
+  --text-faint: #8b8ba8;
+  --ion: #8b5cf6;
+  --ion-bright: #c4b5fd;
+  --ion-deep: #6d28d9;
+  --ion-wash: rgba(139, 92, 246, 0.08);
+  --amber: #fbbf24;
+  --amber-wash: rgba(251, 191, 36, 0.12);
+  --danger: #f43f5e;
+  --danger-wash: rgba(244, 63, 94, 0.13);
+  --ok: #a78bfa;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Source Serif 4', Georgia, serif;
+  --glow: 0 0 12px rgba(139, 92, 246, 0.45);
+}
+
+/* "Astryx Systematic" — Chat-first, Geist typography, component tokens */
+[data-theme="astryx"] {
+  --void: #09090b;
+  --deep: #0f0f12;
+  --panel: rgba(15, 15, 18, 0.72);
+  --panel-raised: rgba(24, 24, 27, 0.82);
+  --panel-solid: #18181b;
+  --line: #27272a;
+  --line-strong: #3f3f46;
+  --grid: rgba(59, 130, 246, 0.1);
+  --text: #fafafa;
+  --text-dim: #a1a1aa;
+  --text-faint: #71717a;
+  --ion: #3b82f6;
+  --ion-bright: #60a5fa;
+  --ion-deep: #2563eb;
+  --ion-wash: rgba(59, 130, 246, 0.06);
+  --amber: #f59e0b;
+  --amber-wash: rgba(245, 158, 11, 0.12);
+  --danger: #ef4444;
+  --danger-wash: rgba(239, 68, 68, 0.13);
+  --ok: #22c55e;
+  --font-display: 'Geist', 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Geist', 'Inter', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 10px rgba(59, 130, 246, 0.3);
+}
+
+/* "Motion Liquid" — Spring physics, liquid glass surfaces, dark luxury */
+[data-theme="liquid"] {
+  --void: #0a0a0c;
+  --deep: #101014;
+  --panel: rgba(16, 16, 20, 0.6);
+  --panel-raised: rgba(26, 26, 31, 0.75);
+  --panel-solid: #1a1a1f;
+  --line: #252530;
+  --line-strong: #353542;
+  --grid: rgba(100, 128, 255, 0.1);
+  --text: #fafafa;
+  --text-dim: #a0a0b8;
+  --text-faint: #6a6a82;
+  --ion: #6480ff;
+  --ion-bright: #a0b4ff;
+  --ion-deep: #4458cc;
+  --ion-wash: rgba(100, 128, 255, 0.07);
+  --amber: #f0b040;
+  --amber-wash: rgba(240, 176, 64, 0.12);
+  --danger: #ff6070;
+  --danger-wash: rgba(255, 96, 112, 0.13);
+  --ok: #4ade80;
+  --font-display: 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Inter', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 14px rgba(100, 128, 255, 0.4);
+}
+
+/* "Cosmic Frames" — SVG frame decorations, angular sci-fi, Orbitron display */
+[data-theme="cosmic"] {
+  --void: #060810;
+  --deep: #0a0e1a;
+  --panel: rgba(10, 14, 26, 0.72);
+  --panel-raised: rgba(12, 16, 32, 0.82);
+  --panel-solid: #0c1020;
+  --line: #152040;
+  --line-strong: #1e2e5a;
+  --grid: rgba(0, 200, 255, 0.12);
+  --text: #c8d6e5;
+  --text-dim: #8899aa;
+  --text-faint: #556677;
+  --ion: #00c8ff;
+  --ion-bright: #80e8ff;
+  --ion-deep: #0088cc;
+  --ion-wash: rgba(0, 200, 255, 0.07);
+  --amber: #ffb020;
+  --amber-wash: rgba(255, 176, 32, 0.12);
+  --danger: #ff4060;
+  --danger-wash: rgba(255, 64, 96, 0.13);
+  --ok: #00ff88;
+  --font-display: 'Orbitron', 'Chakra Petch', 'Segoe UI', sans-serif;
+  --font-mono: 'Share Tech Mono', 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Exo 2', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 14px rgba(0, 200, 255, 0.5);
+}
+
+/* "Neon Blade" — Cyberpunk magenta/cyan gradient glow, scanline overlay */
+[data-theme="neonblade"] {
+  --void: #08080f;
+  --deep: #0e0a18;
+  --panel: rgba(14, 10, 24, 0.72);
+  --panel-raised: rgba(26, 10, 46, 0.82);
+  --panel-solid: #1a0a2e;
+  --line: #2a1848;
+  --line-strong: #3d2060;
+  --grid: rgba(255, 0, 255, 0.1);
+  --text: #e0e0e0;
+  --text-dim: #b0a0c0;
+  --text-faint: #806898;
+  --ion: #ff00ff;
+  --ion-bright: #ff80ff;
+  --ion-deep: #cc00cc;
+  --ion-wash: rgba(255, 0, 255, 0.08);
+  --amber: #ffb800;
+  --amber-wash: rgba(255, 184, 0, 0.12);
+  --danger: #ff2040;
+  --danger-wash: rgba(255, 32, 64, 0.13);
+  --ok: #00ffff;
+  --font-display: 'Rajdhani', 'Chakra Petch', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --font-prose: 'Rajdhani', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --glow: 0 0 16px rgba(255, 0, 255, 0.5);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
@@ -441,7 +637,7 @@ kbd {
 .card { display: grid; gap: var(--s3); padding: var(--s4); background: var(--panel); border: 1px solid var(--line-strong); backdrop-filter: blur(6px); }
 .card h2 { font: 600 11px/1 var(--font-mono); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ion-bright); }
 .card__head { display: flex; justify-content: space-between; align-items: center; }
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.segmented { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s2); }
 .segmented button { display: grid; gap: 4px; text-align: left; padding: var(--s3); background: var(--panel-raised); border: 1px solid var(--line-strong); transition: border-color var(--fast), background var(--fast), box-shadow var(--fast); }
 .segmented button span { font-size: 12px; color: var(--text-dim); }
 .segmented button:hover { border-color: var(--ion-deep); }

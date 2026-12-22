@@ -20,6 +20,13 @@ const THEMES: { id: ThemeId; name: string; help: string }[] = [
   { id: 'ion', name: 'Ion', help: 'Electric azure on deep navy. The original look.' },
   { id: 'holographic', name: 'Holographic OS', help: 'Cyan and cobalt glassmorphism.' },
   { id: 'sovereign', name: 'Sovereign Executive', help: 'Champagne gold on obsidian.' },
+  { id: 'hairline', name: 'Hairline', help: 'Monochrome zinc, minimal line art.' },
+  { id: 'unslop', name: 'Unslop Craft', help: 'One blue accent, quiet chrome.' },
+  { id: 'terminal', name: 'Terminal Cinematic', help: 'Serif headings, violet accent.' },
+  { id: 'astryx', name: 'Astryx Systematic', help: 'Geist typography, design tokens.' },
+  { id: 'liquid', name: 'Motion Liquid', help: 'Liquid glass, dark luxury.' },
+  { id: 'cosmic', name: 'Cosmic Frames', help: 'Angular sci-fi, Orbitron display.' },
+  { id: 'neonblade', name: 'Neon Blade', help: 'Cyberpunk magenta/cyan glow.' },
 ];
 
 function StepDots({ current, total }: { current: number; total: number }) {

@@ -302,8 +302,8 @@ def validate_settings_patch(patch: dict[str, Any]) -> dict[str, Any]:
                         and -90 <= lat <= 90 and -180 <= lon <= 180):
                     raise ValueError("location needs a city name and valid coordinates")
         elif key == "theme":
-            if value not in ("ion", "holographic", "sovereign"):
-                raise ValueError("theme must be ion, holographic or sovereign")
+            if value not in ("ion", "holographic", "sovereign", "hairline", "unslop", "terminal", "astryx", "liquid", "cosmic", "neonblade"):
+                raise ValueError("theme must be a valid theme id")
         elif key == "onboarding_complete":
             if not isinstance(value, bool):
                 raise ValueError("onboarding_complete must be true or false")

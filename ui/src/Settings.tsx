@@ -47,6 +47,13 @@ const THEMES: { id: ThemeId; name: string; help: string }[] = [
   { id: 'ion', name: 'Ion', help: 'Electric azure on deep navy. The original Jarvis look.' },
   { id: 'holographic', name: 'Holographic OS', help: 'Cyan and cobalt glassmorphism. Tactical cybernetic HUD.' },
   { id: 'sovereign', name: 'Sovereign Executive', help: 'Champagne gold on obsidian. Luxury editorial aesthetic.' },
+  { id: 'hairline', name: 'Hairline', help: 'Monochrome zinc, 0.9px isometric strokes. Minimal line art.' },
+  { id: 'unslop', name: 'Unslop Craft', help: 'One blue accent per screen, quiet chrome. Anti-slop refinement.' },
+  { id: 'terminal', name: 'Terminal Cinematic', help: 'Serif headings, CLI-first terminal block. Violet accent.' },
+  { id: 'astryx', name: 'Astryx Systematic', help: 'Chat-first interaction, Geist typography. Design-system driven.' },
+  { id: 'liquid', name: 'Motion Liquid', help: 'Spring physics, liquid glass surfaces. Dark luxury with soft indigo.' },
+  { id: 'cosmic', name: 'Cosmic Frames', help: 'SVG angular sci-fi borders, Orbitron display. Cyan monochrome.' },
+  { id: 'neonblade', name: 'Neon Blade', help: 'Cyberpunk magenta/cyan glow, scanline texture. High contrast.' },
 ];
 
 const USE_CASES: [string, string][] = [

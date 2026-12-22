@@ -5,7 +5,7 @@ export type AgentState = 'idle' | 'thinking' | 'acting' | 'awaiting_approval' | 
 export type PrivacyMode = 'local' | 'hybrid' | 'cloud';
 export type Tier = 0 | 1 | 2 | 3;
 
-export type ThemeId = 'ion' | 'holographic' | 'sovereign';
+export type ThemeId = 'ion' | 'holographic' | 'sovereign' | 'hairline' | 'unslop' | 'terminal' | 'astryx' | 'liquid' | 'cosmic' | 'neonblade';
 
 export interface Settings {
   onboarding_complete: boolean;
